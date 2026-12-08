@@ -115,11 +115,11 @@ export async function buildReport(mint: string): Promise<Report> {
       else if (info?.developer && h.address === info.developer) kind = "creator wallet";
       else if (o?.owner && o.owner !== SYSTEM_PROGRAM) kind = KNOWN_PROGRAMS[o.owner] ?? "program account";
       else if (!o) kind = "unknown";
-      else if (!o.owner) {
-        // No account at the address: it holds no SOL. A key on the ed25519 curve is a wallet; an off-curve
-        // address is program-derived (a pool or vault authority).
+      else {
+        // System-owned or no account at all. A key on the ed25519 curve is a wallet; an off-curve address is
+        // program-derived (a pool or vault authority), even when it holds SOL.
         const on = isOnCurve(h.address);
-        kind = on === true ? "wallet (no SOL)" : on === false ? "program-derived address" : "unknown";
+        kind = on === false ? "program-derived address" : on === null ? "unknown" : o.owner ? "wallet" : "wallet (no SOL)";
       }
       return { rank: h.rank, address: h.address, pct: h.pct, kind, label: h.label };
     });
@@ -174,12 +174,14 @@ export async function buildReport(mint: string): Promise<Report> {
     if (holders) {
       const wallets = holders.filter((x) => WALLET_KINDS.has(x.kind)).slice(0, 10);
       const walletPct = wallets.reduce((s, x) => s + (x.pct ?? 0), 0);
-      const programPct = holders.filter((x) => !WALLET_KINDS.has(x.kind) && x.kind !== "unknown").reduce((s, x) => s + (x.pct ?? 0), 0);
-      const unknownPct = holders.filter((x) => x.kind === "unknown").reduce((s, x) => s + (x.pct ?? 0), 0);
-      finding = `The 10 largest wallets hold ${walletPct.toFixed(1)}% of supply. Pools and other program accounts in the top 20 hold another ${programPct.toFixed(1)}%.${
-        unknownPct >= 0.1 ? ` ${unknownPct.toFixed(1)}% sits in addresses Fine Print could not classify.` : ""
-      }`;
-      detail.push("Each top-20 address was classified on Solana: its owner program if it has an account, otherwise whether the address is on the ed25519 curve (a wallet key) or program-derived.");
+      const sum = (f: (k: string) => boolean) => holders!.filter((x) => f(x.kind)).reduce((s, x) => s + (x.pct ?? 0), 0);
+      const pdaPct = sum((k) => k === "program-derived address");
+      const programPct = sum((k) => !WALLET_KINDS.has(k) && k !== "unknown" && k !== "program-derived address");
+      const unknownPct = sum((k) => k === "unknown");
+      finding = `The 10 largest wallets hold ${walletPct.toFixed(1)}% of supply. In the top 20, pools and other program accounts hold another ${programPct.toFixed(1)}%${
+        pdaPct >= 0.1 ? `, and program-derived addresses (multisig vaults, locks or pool authorities, not a single key) ${pdaPct.toFixed(1)}%` : ""
+      }.${unknownPct >= 0.1 ? ` ${unknownPct.toFixed(1)}% sits in addresses Fine Print could not classify.` : ""}`;
+      detail.push("Each top-20 address was classified on Solana: by its owner program, and for plain or missing accounts by whether the address is on the ed25519 curve (a wallet key) or program-derived (controlled by a program).");
     }
     clauses.push({
       id: "holders",

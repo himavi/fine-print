@@ -34,8 +34,8 @@ It has four parts:
    (chain, cross-checked with CoinGecko's flag), Token-2022 powers, holder concentration, the creator wallet's live balance,
    exit depth with price-impact estimates for $100, $1,000 and $10,000 sells, trading activity and CoinGecko's GT score. Plus
    pools, a 7-day hourly chart and, with an Analyst key, the top 20 holders sorted into wallets and program accounts (pools,
-   bonding curves, escrows). An address with no account on chain is classed as a wallet if it lies on the ed25519 curve and
-   as program-derived otherwise.
+   bonding curves, escrows). A plain or missing account is classed as a wallet if its address lies on the ed25519 curve and
+   as program-derived (a pool or vault authority) otherwise.
 4. **Wallet check** (`/wallet`) and **embeds**. Connect Phantom, Solflare or Backpack (read-only, nothing is signed) or paste
    any address to see which of your tokens give an issuer a power over you. Any token report can be embedded in a newsletter
    or blog as a live card (`/embed/<mint>`) or fetched as JSON (`/api/report/<mint>`).
