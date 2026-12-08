@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { latestCensus, cohortSnapshots } from "@/lib/snapshots";
-import { census, holderPowers, POWER_LABELS, isRwa } from "@/lib/census";
-import { dexName, usd, utc, share } from "@/lib/format";
+import { census, holderPowers, POWER_LABELS, isRwa, liq, vol24 } from "@/lib/census";
+import { ago, dexName, usd, utc, share } from "@/lib/format";
 import { StripChart } from "@/components/StripChart";
 import { CohortLive } from "@/components/CohortLive";
 import { TokenLookup } from "@/components/TokenLookup";
@@ -24,14 +24,72 @@ export default function Home() {
           </p>
           <StripChart rows={snap.active!.rows} />
           <p className="source">
-            Pool depth and venue: <a href={CG}>Powered by CoinGecko API</a> (<code>/onchain/networks/solana/dexes/&#123;dex&#125;/pools</code>).
+            Venue and liquidity: <a href={CG}>Powered by CoinGecko API</a> (<code>/onchain/networks/solana/dexes/&#123;dex&#125;/pools</code>,{" "}
+            <code>/tokens/multi</code>).
             Powers: Solana RPC <code>getMultipleAccounts</code> on {c.n} mint accounts.
           </p>
+
+          {c.thinVolume.length > 0 && (
+            <section className="block" aria-labelledby="thin-h">
+              <header>
+                <h2 id="thin-h">Volume without depth</h2>
+                <p>
+                  Tokens that traded at least 50 times their total liquidity in the 24 hours before the snapshot. {c.clones.length} tickers
+                  in the sample belong to more than one mint, so the mint address is the only reliable name.
+                </p>
+              </header>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Token</th>
+                      <th>Venue</th>
+                      <th className="n">24h volume</th>
+                      <th className="n">Liquidity</th>
+                      <th className="n">Holders</th>
+                      <th className="n">Creator holds</th>
+                      <th className="n">Same ticker in sample</th>
+                      <th className="n">Pool age</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {c.thinVolume.slice(0, 12).map((r) => {
+                      const same = c.clones.find((k) => k.symbol === r.symbol.toUpperCase())?.mints ?? 1;
+                      return (
+                        <tr key={r.mint}>
+                          <td>
+                            <Link href={`/token/${r.mint}`}>{r.symbol || r.mint.slice(0, 6)}</Link>{" "}
+                            <span className="muted small">{r.mint.slice(0, 4)}…{r.mint.slice(-4)}</span>
+                          </td>
+                          <td>{dexName(r.dex)}</td>
+                          <td className="n">{usd(vol24(r))}</td>
+                          <td className="n">{usd(liq(r))}</td>
+                          <td className="n">{r.holders?.count?.toLocaleString("en-US") ?? "n/a"}</td>
+                          <td className="n">{r.devPct != null ? `${r.devPct.toFixed(0)}%` : "n/a"}</td>
+                          <td className="n">{same > 1 ? `${same} mints` : "unique"}</td>
+                          <td className="n">{ago(r.poolCreatedAt, Date.parse(snap.active!.takenAt))}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="source">
+                {c.thinVolume.length} tokens, {usd(c.thinVolumeUsd)} of reported 24h volume in all; showing the 12 with the widest gap. Volume,
+                liquidity, holders and creator share: <a href={CG}>Powered by CoinGecko API</a> (<code>/tokens/multi</code>,{" "}
+                <code>/tokens/&#123;mint&#125;/info</code>). Pool age is measured at the snapshot.
+              </p>
+            </section>
+          )}
 
           <section className="block" aria-labelledby="powers-h">
             <header>
               <h2 id="powers-h">The powers people keep</h2>
-              <p>Each bar counts tokens where a single address can still do this to every holder, read from the mint account on chain.</p>
+              <p>
+                Each bar counts tokens where a single address can still do this to every holder, read from the mint account on chain.
+                Some powers have ordinary reasons: bridges mint wrapped tokens, and regulated issuers must be able to freeze. Fine Print
+                reports the power, not the intent.
+              </p>
             </header>
             <div className="bars">
               {c.powerCounts.map((p) => (
@@ -69,7 +127,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="field">
-                <span className="cap">Median loss on a $1,000 sell</span>
+                <span className="cap">Median loss on a $1,000 sell, at least</span>
                 <span className="figure">{c.medianSlip1k !== null ? `${c.medianSlip1k.toFixed(1)}%` : "n/a"}</span>
                 <div className="small muted">{c.slip1kOver10} tokens lose more than 10%</div>
               </div>
@@ -98,7 +156,7 @@ export default function Home() {
           <section className="block" aria-labelledby="venue-h">
             <header>
               <h2 id="venue-h">By venue</h2>
-              <p>Each token counted once, under the venue of its deepest sampled pool.</p>
+              <p>Each token counted once, under the venue of its deepest sampled pool. Liquidity and sell loss use the token&apos;s liquidity across all its pools.</p>
             </header>
             <div className="table-wrap">
               <table>
@@ -107,7 +165,7 @@ export default function Home() {
                     <th>Venue</th>
                     <th className="n">Tokens</th>
                     <th className="n">Keep a power</th>
-                    <th className="n">Median pool depth</th>
+                    <th className="n">Median liquidity</th>
                     <th className="n">Median $1k sell loss</th>
                     <th className="n">Median top-10 share</th>
                   </tr>
@@ -144,14 +202,14 @@ export default function Home() {
                     <th>Token</th>
                     <th>Venue</th>
                     <th>Powers</th>
-                    <th className="n">Pool depth</th>
+                    <th className="n">Liquidity</th>
                     <th className="n">24h volume</th>
                   </tr>
                 </thead>
                 <tbody>
                   {snap
                     .active!.rows.filter((r) => holderPowers(r).some((p) => p.severity === "high"))
-                    .sort((a, b) => b.reserveUsd - a.reserveUsd)
+                    .sort((a, b) => liq(b) - liq(a))
                     .slice(0, 25)
                     .map((r) => (
                       <tr key={r.mint}>
@@ -161,8 +219,8 @@ export default function Home() {
                         </td>
                         <td>{dexName(r.dex)}</td>
                         <td className="small">{holderPowers(r).map((p) => POWER_LABELS[p.id]).join(", ")}</td>
-                        <td className="n">{usd(r.reserveUsd)}</td>
-                        <td className="n">{usd(r.volH24)}</td>
+                        <td className="n">{usd(liq(r))}</td>
+                        <td className="n">{usd(vol24(r))}</td>
                       </tr>
                     ))}
                 </tbody>

@@ -30,7 +30,8 @@ const DEX: Record<string, string> = {
 };
 
 function age(h: number) {
-  if (h < 48) return `${Math.round(h)} hours`;
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`;
+  if (h < 48) return `${Math.round(h)} h`;
   return `${(h / 24).toFixed(1)} days`;
 }
 function money(n: number) {

@@ -1,6 +1,6 @@
 import { tokensMulti, type TokenLite } from "@/lib/cg";
 import { isAddress, mintFacts, walletHoldings } from "@/lib/solana";
-import { HOLDER_POWERS } from "@/lib/census";
+import { isHolderPower } from "@/lib/census";
 
 // Reads a wallet's SPL and Token-2022 balances from Solana, prices them with CoinGecko,
 // and returns the powers each token's issuer still holds. Read-only: nothing is signed.
@@ -27,7 +27,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ owner: 
   const rows = holdings.slice(0, 120).map((h) => {
     const p = priceBy.get(h.mint);
     const f = facts.get(h.mint);
-    const powers = (f?.powers ?? []).filter((x: { id: string }) => HOLDER_POWERS.includes(x.id));
+    const powers = (f?.powers ?? []).filter(isHolderPower);
     return {
       mint: h.mint,
       amount: h.amount,

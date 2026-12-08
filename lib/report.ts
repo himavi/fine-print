@@ -201,11 +201,17 @@ export async function buildReport(mint: string): Promise<Report> {
     const p24 = poolList.reduce((s, p) => s + p.volH24, 0);
     const buyers = poolList.reduce((s, p) => s + p.buyersH24, 0);
     const sellers = poolList.reduce((s, p) => s + p.sellersH24, 0);
+    const turnover = total > 0 ? p24 / total : null;
+    const thin = p24 >= 10_000 && (turnover === null || turnover >= 50);
+    const turnoverText =
+      turnover === null ? ", with no measurable liquidity" : turnover >= 1000 ? ", more than 1,000 times its liquidity" : `, ${turnover.toFixed(turnover < 10 ? 1 : 0)} times its liquidity`;
     clauses.push({
       id: "activity",
       title: "Is anyone trading it?",
-      status: p24 < 1000 ? "read" : "clear",
-      finding: `${usd(p24)} traded in the last 24 hours by ${buyers.toLocaleString("en-US")} buyers and ${sellers.toLocaleString("en-US")} sellers${total > 0 ? `, ${(p24 / total).toFixed(1)} times the pool depth` : ""}.`,
+      status: p24 < 1000 || thin ? "read" : "clear",
+      finding: `${usd(p24)} traded in the last 24 hours by ${buyers.toLocaleString("en-US")} buyers and ${sellers.toLocaleString("en-US")} sellers${turnoverText}.${
+        thin ? " Volume this large against so little liquidity says little about real demand: no one could sell size into it." : p24 < 1000 ? " Almost no one is trading it." : ""
+      }`,
       detail: deepest!.launchpad && !deepest!.launchpad.completed && deepest!.launchpad.graduationPct != null
         ? [`Still on a launchpad bonding curve, ${deepest!.launchpad.graduationPct.toFixed(0)}% of the way to graduating to an open pool.`]
         : [],

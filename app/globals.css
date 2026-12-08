@@ -235,6 +235,7 @@ table {
   font-size: 15px;
 }
 th {
+  white-space: nowrap;
   text-align: left;
   font-weight: 500;
   color: var(--ink-3);
@@ -502,4 +503,13 @@ button:active {
 }
 .embed-card td {
   padding: 6px 8px 6px 0;
+}
+
+@media (max-width: 820px) {
+  .strip {
+    overflow-x: auto;
+  }
+  .strip svg {
+    min-width: 760px;
+  }
 }

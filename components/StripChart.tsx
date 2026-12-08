@@ -1,8 +1,8 @@
 import type { ActiveRow } from "@/lib/snapshot-types";
-import { holderPowers, POWER_LABELS } from "@/lib/census";
+import { holderPowers, liq, vol24, POWER_LABELS } from "@/lib/census";
 import { dexName, usd } from "@/lib/format";
 
-// One row per venue, every sampled token placed by the depth of its deepest pool (log scale).
+// One row per venue, every sampled token placed by its liquidity across all pools (log scale).
 // Filled stamp-red dots keep at least one power over holders; hollow dots keep none.
 
 const W = 1000;
@@ -41,10 +41,20 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
             </text>
           </g>
         ))}
+        <rect x={x(10)} y={TOP - 4} width={x(1000) - x(10)} height={H - 24 - TOP + 4} fill="var(--stamp-soft)" opacity={0.45} />
+        <text x={x(10) + 6} y={H - 30} fontSize={12} fill="var(--stamp)">
+          under $1k liquidity
+        </text>
         {venues.map((v, i) => {
           const cy = TOP + i * ROW + ROW / 2;
+          const pinned = rows.filter((r) => r.dex === v && liq(r) <= 10).length;
           return (
             <g key={v}>
+              {pinned > 1 && (
+                <text x={x(10) + 12} y={cy + 4} fontSize={12} fontWeight={650} fill="var(--stamp)">
+                  {pinned} at $10 or less
+                </text>
+              )}
               <line x1={LEFT} x2={W - RIGHT} y1={cy} y2={cy} stroke="var(--rule)" strokeWidth={1} />
               <text x={LEFT - 12} y={cy + 4} textAnchor="end" fontSize={13} fill="var(--ink-2)">
                 {dexName(v)}
@@ -56,13 +66,13 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
           const i = venues.indexOf(r.dex);
           const cy = TOP + i * ROW + ROW / 2 + (hash(r.mint) - 0.5) * (ROW - 12);
           const p = holderPowers(r);
-          const label = `${r.symbol || r.mint.slice(0, 6)}: ${usd(r.reserveUsd)} deepest pool, ${usd(r.volH24)} 24h volume. ${
+          const label = `${r.symbol || r.mint.slice(0, 6)}: ${usd(liq(r))} liquidity, ${usd(vol24(r))} 24h volume. ${
             p.length ? "Powers: " + p.map((q) => POWER_LABELS[q.id]).join(", ") : "No powers over holders"
           }.`;
           return (
             <a key={r.mint} href={`/token/${r.mint}`}>
               <circle
-                cx={x(r.reserveUsd)}
+                cx={x(liq(r))}
                 cy={cy}
                 r={p.length ? 5.5 : 4.5}
                 fill={p.length ? "var(--stamp)" : "var(--sheet)"}
@@ -85,7 +95,7 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
           <span className="dot-key" style={{ border: "1.3px solid var(--ink)", background: "var(--sheet)" }} />
           No power over holders ({rows.length - withPowers})
         </span>
-        <span>Position: liquidity in the token&apos;s deepest sampled pool. Hover a dot for details, click to read its fine print.</span>
+        <span>Position: the token&apos;s liquidity across all its pools; row: the venue it was sampled from. Hover a dot for details, click to read its fine print.</span>
       </figcaption>
     </figure>
   );

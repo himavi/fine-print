@@ -19,7 +19,16 @@ export const POWER_LABELS: Record<string, string> = {
 export const HOLDER_POWERS = ["mint", "freeze", "permanentDelegate", "transferHook", "pausable", "defaultFrozen", "transferFee", "nonTransferable"];
 
 export const isRwa = (r: ActiveRow) => r.categories.some((c) => /stock|equit|etf|rwa|real.world|tokenized|commodit|treasur/i.test(c));
-export const holderPowers = <P extends { id: string }>(r: { powers: P[] }): P[] => r.powers.filter((p) => HOLDER_POWERS.includes(p.id));
+/** A 0% transfer fee that could be raised later is recorded with severity "low" and is not counted as a live power. */
+export const isHolderPower = (p: { id: string; severity?: string }) =>
+  HOLDER_POWERS.includes(p.id) && !(p.id === "transferFee" && p.severity === "low");
+export const holderPowers = <P extends { id: string; severity?: string }>(r: { powers: P[] }): P[] => r.powers.filter(isHolderPower);
+
+/** Liquidity across all of a token's pools when known, else its sampled pool. */
+export const liq = (r: ActiveRow) => r.totalReserveUsd ?? r.reserveUsd;
+export const vol24 = (r: ActiveRow) => r.tokenVolH24 ?? r.volH24;
+
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 export type VenueStat = {
   dex: string;
@@ -43,7 +52,12 @@ export type Census = {
   top10Over50: number;
   medianSlip1k: number | null;
   slip1kOver10: number;
-  thinVolume: ActiveRow[]; // 24h volume at least 50x pool depth
+  thinVolume: ActiveRow[]; // 24h volume at least 50x total liquidity
+  thinVolumeUsd: number;
+  ghostVenues: { dex: string; name: string; n: number; thin: number }[]; // venues where most sampled tokens are thin
+  clones: { symbol: string; mints: number }[]; // tickers used by more than one mint in the sample
+  cloneTokens: number;
+  twins: { dex: string; name: string; n: number; of: number; liqLo: number; liqHi: number; volMed: number; symbols: string[] }[];
   cgChainDisagree: ActiveRow[];
   byVenue: VenueStat[];
   headline: string;
@@ -57,7 +71,7 @@ export function census(s: Snapshot): Census | null {
   const powerCounts = HOLDER_POWERS.map((id) => ({
     id,
     label: POWER_LABELS[id],
-    n: rows.filter((r) => r.powers.some((p) => p.id === id)).length,
+    n: rows.filter((r) => holderPowers(r).some((p) => p.id === id)).length,
   }))
     .filter((p) => p.n > 0)
     .sort((a, b) => b.n - a.n);
@@ -67,10 +81,10 @@ export function census(s: Snapshot): Census | null {
   const mintOrFreeze = other.filter((r) => r.powers.some((p) => p.id === "mint" || p.id === "freeze")).length;
   const withHolders = rows.filter((r) => r.holders?.top10 != null);
   const top10s = withHolders.map((r) => r.holders!.top10!);
-  const slips = rows.filter((r) => r.reserveUsd > 0).map((r) => sellSlippage(r.reserveUsd, 1000) * 100);
+  const slips = rows.map((r) => sellSlippage(liq(r), 1000) * 100);
   const thinVolume = rows
-    .filter((r) => r.volH24 >= 10_000 && r.volH24 >= 50 * Math.max(r.reserveUsd, 1))
-    .sort((a, b) => b.volH24 / Math.max(b.reserveUsd, 1) - a.volH24 / Math.max(a.reserveUsd, 1));
+    .filter((r) => vol24(r) >= 10_000 && vol24(r) >= 50 * Math.max(liq(r), 1))
+    .sort((a, b) => vol24(b) / Math.max(liq(b), 1) - vol24(a) / Math.max(liq(a), 1));
   const cgChainDisagree = rows.filter((r) => {
     const chainMint = r.powers.some((p) => p.id === "mint");
     const chainFreeze = r.powers.some((p) => p.id === "freeze");
@@ -78,6 +92,12 @@ export function census(s: Snapshot): Census | null {
     const cgFreeze = r.cgFreezeAuthority === "yes" ? true : r.cgFreezeAuthority === "no" ? false : null;
     return (cgMint !== null && cgMint !== chainMint) || (cgFreeze !== null && cgFreeze !== chainFreeze);
   });
+
+  const thinSet = new Set(thinVolume.map((r) => r.mint));
+  const symCount = new Map<string, number>();
+  for (const r of rows) if (r.symbol) symCount.set(r.symbol.toUpperCase(), (symCount.get(r.symbol.toUpperCase()) ?? 0) + 1);
+  const clones = [...symCount.entries()].filter(([, k]) => k > 1).map(([symbol, mints]) => ({ symbol, mints })).sort((a, b) => b.mints - a.mints);
+  const cloneTokens = clones.reduce((t, c) => t + c.mints, 0);
 
   const venues = [...new Set(rows.map((r) => r.dex))];
   const byVenue: VenueStat[] = venues
@@ -88,25 +108,64 @@ export function census(s: Snapshot): Census | null {
         name: dexName(dex),
         n: vr.length,
         withPowers: vr.filter((r) => holderPowers(r).length > 0).length,
-        medianReserve: median(vr.map((r) => r.reserveUsd)),
+        medianReserve: median(vr.map(liq)),
         medianTop10: median(vr.filter((r) => r.holders?.top10 != null).map((r) => r.holders!.top10!)),
-        medianSlip1k: median(vr.filter((r) => r.reserveUsd > 0).map((r) => sellSlippage(r.reserveUsd, 1000) * 100)),
+        medianSlip1k: median(vr.map((r) => sellSlippage(liq(r), 1000) * 100)),
       };
     })
     .sort((a, b) => b.n - a.n);
 
+  const ghostVenues = venues
+    .map((dex) => {
+      const vr = rows.filter((r) => r.dex === dex);
+      return { dex, name: dexName(dex), n: vr.length, thin: vr.filter((r) => thinSet.has(r.mint)).length };
+    })
+    .filter((v) => v.n >= 5 && v.thin / v.n >= 0.5)
+    .sort((a, b) => b.thin - a.thin);
+  // "Twins": a venue where many tokens share near-identical liquidity and volume (within 5% of the group median).
+  const twins: Census["twins"] = [];
+  for (const dex of venues) {
+    const vr = rows.filter((r) => r.dex === dex && liq(r) > 100 && vol24(r) > 100);
+    let best: ActiveRow[] = [];
+    for (const anchor of vr) {
+      const g = vr.filter((r) => Math.abs(liq(r) / liq(anchor) - 1) < 0.05 && Math.abs(vol24(r) / vol24(anchor) - 1) < 0.05);
+      if (g.length > best.length) best = g;
+    }
+    if (best.length >= 5) {
+      const ls = best.map(liq).sort((a, b) => a - b);
+      twins.push({
+        dex,
+        name: dexName(dex),
+        n: best.length,
+        of: rows.filter((r) => r.dex === dex).length,
+        liqLo: ls[0],
+        liqHi: ls.at(-1)!,
+        volMed: median(best.map(vol24)) ?? 0,
+        symbols: best.map((r) => r.symbol).filter(Boolean),
+      });
+    }
+  }
+  const thinVolumeUsd = thinVolume.reduce((t, r) => t + vol24(r), 0);
+  const thinHolders = median(thinVolume.filter((r) => r.holders?.count != null).map((r) => r.holders!.count!));
+
   const medTop10 = median(top10s);
   const medSlip = median(slips);
   const top = powerCounts[0];
-  const headline =
+  const powersLine =
     anyPower > 0
       ? `${anyPower} of ${n} actively traded long-tail Solana tokens still give someone a power over holders. The most common: ${top.label.toLowerCase()} (${top.n}).`
       : `None of the ${n} actively traded long-tail Solana tokens in this sample give anyone a power over holders.`;
+  // Lead with whichever finding is larger this snapshot.
+  const headline =
+    thinVolume.length >= n * 0.1
+      ? `${thinVolume.length} of ${n} busy long-tail Solana tokens reported ${usd(thinVolumeUsd)} of 24h volume on almost no liquidity.`
+      : powersLine;
 
   const notes: string[] = [];
+  if (headline !== powersLine) notes.push(powersLine);
   if (rwaRows.length)
     notes.push(
-      `Tokenized stocks and other real-world assets carry these powers by design: ${rwaRows.filter((r) => holderPowers(r).length).length} of ${rwaRows.length} do, because issuers must be able to freeze, claw back or pause. Among the other ${other.length} tokens, ${share(other.filter((r) => holderPowers(r).length).length, other.length)} keep a power, and ${mintOrFreeze} can still mint or freeze.`,
+      `Tokenized stocks and other real-world assets (by CoinGecko category) carry these powers by design: ${rwaRows.filter((r) => holderPowers(r).length).length} of ${rwaRows.length} do, because issuers must be able to freeze, claw back or pause. Among the other ${other.length} tokens, ${share(other.filter((r) => holderPowers(r).length).length, other.length)} keep a power, and ${mintOrFreeze} can still mint or freeze.`,
     );
   if (medTop10 !== null)
     notes.push(
@@ -114,14 +173,33 @@ export function census(s: Snapshot): Census | null {
     );
   if (medSlip !== null)
     notes.push(
-      `Depth is thin: in the median token's deepest sampled pool, a $1,000 sell would lose about ${medSlip.toFixed(1)}% to price impact (constant-product estimate, fees excluded). ${slips.filter((x) => x > 10).length} tokens would lose more than 10%.`,
+      `Depth is thin. Even if all of a token's liquidity sat in one pool, a $1,000 sell in the median token would lose at least ${medSlip.toFixed(1)}% to price impact, and ${slips.filter((x) => x > 10).length} tokens would lose more than 10% (constant-product estimate, fees excluded; split liquidity makes it worse).`,
     );
   if (thinVolume.length)
     notes.push(
-      `${thinVolume.length} tokens traded at least 50 times their pool depth in 24 hours, for example ${thinVolume
+      `${thinVolume.length} tokens traded at least 50 times their total liquidity in 24 hours, ${usd(thinVolumeUsd)} in all, for example ${thinVolume
         .slice(0, 3)
-        .map((r) => `${r.symbol || "unnamed"} (${usd(r.volH24)} volume on ${usd(r.reserveUsd)} liquidity)`)
-        .join(", ")}. Volume that large against so little depth is worth a second look before trusting it.`,
+        .map((r) => `${r.symbol || "unnamed"} (${usd(vol24(r))} volume on ${usd(liq(r))} of liquidity)`)
+        .join(", ")}.${
+        ghostVenues.length
+          ? ` On ${andList(ghostVenues.map((v) => `${v.name} (${v.thin} of its ${v.n} busiest)`))}, most of the busiest pools look like this.`
+          : ""
+      }${
+        thinHolders !== null ? ` By CoinGecko's count the median one has ${Math.round(thinHolders)} holders.` : ""
+      } A pool that shallow cannot absorb real selling, so this volume says little about demand.`,
+    );
+  if (clones.length)
+    notes.push(
+      `${clones.length} tickers are used by more than one token in this sample (${cloneTokens} tokens in all), led by ${clones
+        .slice(0, 3)
+        .map((c) => `${c.symbol} (${c.mints} different mints)`)
+        .join(", ")}. A ticker is not an identity on Solana; the mint address is.`,
+    );
+  for (const t of twins)
+    notes.push(
+      `On ${t.name}, ${t.n} of the ${t.of} busiest tokens look like copies of one another: liquidity between ${usd(t.liqLo)} and ${usd(t.liqHi)} and about ${usd(t.volMed)} of daily volume each, under names such as ${t.symbols
+        .slice(0, 4)
+        .join(", ")}. Numbers that match this closely across unrelated tokens suggest one template, not independent markets.`,
     );
   if (cgChainDisagree.length)
     notes.push(
@@ -141,6 +219,11 @@ export function census(s: Snapshot): Census | null {
     medianSlip1k: medSlip,
     slip1kOver10: slips.filter((x) => x > 10).length,
     thinVolume,
+    thinVolumeUsd,
+    ghostVenues,
+    clones,
+    cloneTokens,
+    twins,
     cgChainDisagree,
     byVenue,
     headline,

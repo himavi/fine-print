@@ -39,6 +39,21 @@ It has four parts:
 Fine Print describes what a token's code and market allow. It does not rate tokens as good or bad and it is not trading or
 investment advice.
 
+## What the first snapshot found (8 Dec 2026, 00:40 UTC)
+
+From the committed snapshot `data/snapshots/2026-12-08T00-40-13Z.json` (195 tokens, keyless run). Later snapshots replace
+these numbers on the site.
+
+- **Volume without depth.** 61 of 195 busy long-tail tokens reported $424M of 24h volume while trading at least 50 times
+  their total liquidity. All 20 of PumpSwap's busiest tokens by volume traded at least 50 times their liquidity, and 18 of them had under $1 of it; the top one, a token named
+  QRL, showed $32M of volume, $5.71 of liquidity, 28 holders and its creator holding 83% of supply.
+- **Tickers are not identities.** 18 tickers belonged to more than one mint in the sample, led by six different QRL tokens.
+- **Templates.** All 20 of FluxBeam's busiest tokens had near-identical liquidity ($24k to $25k) and daily volume (about
+  $5.6k), under names like ADA, MONERO and BCH.
+- **Powers.** 16 tokens still let one address mint, freeze, pause, tax or move holders' tokens; every tokenized stock in the
+  sample does by design, against 6.3% of everything else.
+- **Depth.** Even if all of a token's liquidity sat in one pool, a $1,000 sell in the median token would lose at least 45%.
+
 ## Screenshots
 
 | Census | Token report |

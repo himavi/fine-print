@@ -40,6 +40,9 @@ export type ActiveRow = {
   devPct: number | null;
   cgMintAuthority: string | null; // CoinGecko's own yes/no reading, kept to compare with the chain
   cgFreezeAuthority: string | null;
+  // Token-level totals across every pool CoinGecko tracks (from /tokens/multi), read at active.totalsAt.
+  totalReserveUsd?: number | null;
+  tokenVolH24?: number | null;
 };
 
 export type Snapshot = {
@@ -59,6 +62,7 @@ export type Snapshot = {
     takenAt: string;
     method: string;
     dexes: string[];
+    totalsAt?: string;
     rows: ActiveRow[];
   } | null;
 };

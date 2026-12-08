@@ -10,7 +10,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { cg, cgMode, setCgPacing, cgCallCount, toPool, tokenInfo, type Pool } from "../lib/cg.ts";
+import { cg, cgMode, setCgPacing, cgCallCount, toPool, tokenInfo, tokensMulti, type Pool } from "../lib/cg.ts";
 import { mintFacts, rpcHost, type MintFacts } from "../lib/solana.ts";
 import type { Snapshot, LaunchRow, ActiveRow, PowerRef } from "../lib/snapshot-types.ts";
 
@@ -206,17 +206,32 @@ async function active(infoLimit: number) {
       cgFreezeAuthority: info?.freezeAuthority ?? null,
     });
   }
+  const totalsAt = await addTotals(rows);
   return {
     takenAt: new Date().toISOString(),
+    totalsAt,
     method: `Busiest pools by 24h volume on ${dexesOk.length} Solana venues (${pages} page${pages > 1 ? "s" : ""} each), deduplicated by token, keeping each token's deepest sampled pool; SOL, stablecoins, liquid-staked SOL, wrapped BTC/ETH and tokens with FDV of $1B or more removed.`,
     dexes: dexesOk,
     rows,
   };
 }
 
-function writeSnapshot(s: Snapshot) {
+/** Adds token-level liquidity and volume across all pools (the census sample only sees one pool per token). */
+async function addTotals(rows: ActiveRow[]) {
+  const totals = await tokensMulti(rows.map((r) => r.mint), 0);
+  const by = new Map(totals.map((t) => [t.mint, t]));
+  for (const r of rows) {
+    const t = by.get(r.mint);
+    r.totalReserveUsd = t?.totalReserveUsd ?? null;
+    r.tokenVolH24 = t?.volH24 ?? null;
+  }
+  log(`token totals for ${by.size} of ${rows.length} tokens`);
+  return new Date().toISOString();
+}
+
+function writeSnapshot(s: Snapshot, file?: string) {
   const stamp = s.takenAt.replace(/[:.]/g, "-").slice(0, 19) + "Z";
-  const file = join(SNAP_DIR, `${stamp}.json`);
+  file ??= join(SNAP_DIR, `${stamp}.json`);
   writeFileSync(file, JSON.stringify(s));
   // Regenerate the static import list the app uses (keeps Vercel builds file-system free).
   const files = readdirSync(SNAP_DIR)
@@ -234,6 +249,15 @@ function writeSnapshot(s: Snapshot) {
 }
 
 async function main() {
+  const enrich = opt("--add-totals");
+  if (enrich) {
+    // Backfill token-level totals into an existing snapshot; the time they were read is stored as active.totalsAt.
+    const s: Snapshot = JSON.parse(readFileSync(enrich, "utf8"));
+    if (!s.active) throw new Error("snapshot has no active sample");
+    s.active.totalsAt = await addTotals(s.active.rows);
+    writeSnapshot(s, enrich);
+    return;
+  }
   const importFile = opt("--import-new-pools");
   if (importFile) {
     const takenAt = opt("--taken-at");
