@@ -29,11 +29,13 @@ It has four parts:
    re-checks every token in each batch against CoinGecko when it loads: still alive (at least $1,000 liquidity and $1,000 24h
    volume), liquid but quiet, graduated from its launchpad. Cohorts get older every day, so the survival numbers are
    measured, never back-filled.
-3. **Token report** (`/token/<mint>`). Up to eight clauses with a stamp each (Clear, Read this, Unknown) and the source of every
-   answer: mint and freeze authority (chain, cross-checked with CoinGecko's flag), Token-2022 powers, holder concentration,
-   the creator wallet's live balance, exit depth with price-impact estimates for $100, $1,000 and $10,000 sells, trading
-   activity and CoinGecko's GT score. Plus pools, a 7-day hourly chart and, with an Analyst key, the top 20 holders sorted
-   into wallets and program accounts (pools, bonding curves, escrows).
+3. **Token report** (`/token/<mint>`). Up to nine clauses with a stamp each (Clear, Read this, Unknown) and the source of every
+   answer: a hidden right-to-left override in the ticker (which makes wallets show "TEN" as "NET"), mint and freeze authority
+   (chain, cross-checked with CoinGecko's flag), Token-2022 powers, holder concentration, the creator wallet's live balance,
+   exit depth with price-impact estimates for $100, $1,000 and $10,000 sells, trading activity and CoinGecko's GT score. Plus
+   pools, a 7-day hourly chart and, with an Analyst key, the top 20 holders sorted into wallets and program accounts (pools,
+   bonding curves, escrows). An address with no account on chain is classed as a wallet if it lies on the ed25519 curve and
+   as program-derived otherwise.
 4. **Wallet check** (`/wallet`) and **embeds**. Connect Phantom, Solflare or Backpack (read-only, nothing is signed) or paste
    any address to see which of your tokens give an issuer a power over you. Any token report can be embedded in a newsletter
    or blog as a live card (`/embed/<mint>`) or fetched as JSON (`/api/report/<mint>`).
