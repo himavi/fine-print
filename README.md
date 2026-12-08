@@ -4,7 +4,7 @@
 absorb, who can still mint, freeze, pause or move holders' tokens, who holds them, and how many new launches are still alive
 days later. CoinGecko onchain data, checked against the Solana chain.
 
-- Live app: `<add the Vercel URL after deploy>`
+- Live app: https://fine-print-five.vercel.app
 - Demo video (3 min): `<add the YouTube or Loom link>`
 - Track: Long Tail, Analytics, Data & Media with CoinGecko Data
 
