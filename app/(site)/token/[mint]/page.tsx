@@ -3,15 +3,27 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buildReport } from "@/lib/report";
 import { isAddress } from "@/lib/solana";
-import { ago, dexName, short, usd, utc } from "@/lib/format";
+import { ago, dexName, plain, poolName, rendered, short, sym, usd, utc } from "@/lib/format";
+import { tokenInfo } from "@/lib/cg";
 import { Sparkline } from "@/components/Sparkline";
 import { CopyEmbed } from "@/components/CopyEmbed";
+import { TokenLookup } from "@/components/TokenLookup";
 
 const CG = "https://www.coingecko.com/en/api?utm_source=fine-print&utm_medium=referral";
 
 export async function generateMetadata({ params }: { params: Promise<{ mint: string }> }): Promise<Metadata> {
   const { mint } = await params;
-  return { title: `Fine print for ${short(mint)} | Fine Print` };
+  if (!isAddress(mint)) return { title: "Not a token address | Fine Print" };
+  // Same cached call the page makes, so this adds no extra request.
+  const info = await tokenInfo(mint).catch(() => null);
+  const label = info?.symbol ? `${rendered(info.symbol)} (${short(mint)})` : short(mint);
+  const description = `What ${info?.symbol ? rendered(info.symbol) : "this Solana token"}'s mint account allows, who holds it and how deep its exit is: CoinGecko onchain data checked against the Solana chain.`;
+  return { title: `${label}: the fine print | Fine Print`, description, openGraph: {
+      title: `${label}: the fine print`,
+      description,
+      siteName: "Fine Print",
+      images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
+    } };
 }
 
 const STAMP = { clear: "Clear", read: "Read this", unknown: "Unknown" } as const;
@@ -20,19 +32,31 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
   const { mint } = await params;
   if (!isAddress(mint)) notFound();
   const r = await buildReport(mint);
-  const name = r.info?.name || r.pools[0]?.name?.split(" / ")[0] || short(mint);
-  const symbol = r.info?.symbol || "";
+  const name = rendered(r.info?.name) || poolName(r.pools[0]?.name).split(" / ")[0] || short(mint);
+  const symbol = plain(r.info?.symbol) ? sym(r.info?.symbol) : "";
   const flagged = r.clauses.filter((c) => c.status === "read").length;
+  const span = r.ohlcv.length > 1 ? r.ohlcv.at(-1)!.t - r.ohlcv[0].t : null;
 
   if (!r.info && !r.pools.length && !r.facts) {
     return (
       <>
         <h1 className="lede">Nothing to read for {short(mint)}.</h1>
         <p className="note">
-          CoinGecko has no pools for this address and Solana has no token mint at it. Check that you pasted the token&apos;s mint
-          address, not a wallet or pool address.
-          {r.errors.length > 0 && <><br />Details: {r.errors.join("; ")}</>}
+          {r.errors.length
+            ? "Some sources did not answer, so Fine Print could not tell whether this is a token. Reload in a minute."
+            : "CoinGecko lists no token or pools at this address, and Solana has no token mint at it. It may be a wallet, a program or a pool address."}
         </p>
+        <p>
+          If it is a wallet, <Link href={`/wallet?address=${mint}`}>check the tokens it holds</Link>. Otherwise paste a token&apos;s
+          mint address:
+        </p>
+        <TokenLookup />
+        {r.errors.length > 0 && (
+          <details className="small muted" style={{ marginTop: 16 }}>
+            <summary>Technical details</summary>
+            {r.errors.join("; ")}
+          </details>
+        )}
       </>
     );
   }
@@ -47,7 +71,7 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
           </h1>
           <div className="mono-addr">{mint}</div>
         </div>
-        <div className="small muted" style={{ textAlign: "right" }}>
+        <div className="small muted token-meta">
           {flagged ? `${flagged} clause${flagged > 1 ? "s" : ""} to read` : "No clauses flagged"}
           <br />
           Read {utc(r.generatedAt)}
@@ -57,7 +81,11 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
       {r.errors.length > 0 && (
         <p className="note" role="status">
           Some sources did not answer, so parts of this page are missing: {r.errors.join("; ")}.
-          {r.cgMode === "public" && " The app is running on CoinGecko's keyless API, which allows only a few calls a minute. Reload in a minute."}
+          {r.cgMode === "public"
+            ? " The app is running on CoinGecko's keyless API, which allows only a few calls a minute. Reload in a minute."
+            : r.errors.some((e) => e.includes(" 429 "))
+              ? " CoinGecko is limiting requests right now. The chain reads above are complete; reload in a minute for market data."
+              : ""}
         </p>
       )}
 
@@ -108,7 +136,7 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
                     <tr key={p.address}>
                       <td>
                         <a href={`https://www.geckoterminal.com/solana/pools/${p.address}?utm_source=fine-print&utm_medium=referral`} target="_blank" rel="noreferrer">
-                          {p.name}
+                          {poolName(p.name)}
                         </a>
                       </td>
                       <td>{dexName(p.dex)}</td>
@@ -128,10 +156,11 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
           </p>
         </section>
         <section aria-labelledby="price-h">
-          <h2 id="price-h">Last 7 days</h2>
+          <h2 id="price-h">{span && span < 6.5 * 86400 ? `Last ${ago(new Date(r.ohlcv[0].t * 1000).toISOString())}` : "Last 7 days"}</h2>
           {r.ohlcvPool && (
             <p className="muted small" style={{ margin: "0 0 8px" }}>
-              Hourly close in the deepest pool ({r.ohlcvPool.name}), price now {usd(r.ohlcvPool.priceUsd, { precise: true })}
+              Hourly close in the deepest pool ({poolName(r.ohlcvPool.name)}), price now {usd(r.ohlcvPool.priceUsd, { precise: true })}
+              {span && span < 6.5 * 86400 ? ". The pool has less than 7 days of history." : ""}
             </p>
           )}
           <Sparkline points={r.ohlcv} />

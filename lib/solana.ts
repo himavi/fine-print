@@ -294,3 +294,68 @@ export async function accountOwners(addresses: string[]): Promise<Map<string, { 
   }
   return out;
 }
+
+// ---------- address shape ----------
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function base58Bytes(s: string): Uint8Array | null {
+  let n = 0n;
+  for (const ch of s) {
+    const v = B58.indexOf(ch);
+    if (v < 0) return null;
+    n = n * 58n + BigInt(v);
+  }
+  const out: number[] = [];
+  while (n > 0n) {
+    out.unshift(Number(n & 0xffn));
+    n >>= 8n;
+  }
+  for (const ch of s) {
+    if (ch !== "1") break;
+    out.unshift(0);
+  }
+  return Uint8Array.from(out);
+}
+
+const P = 2n ** 255n - 19n;
+const mod = (a: bigint) => ((a % P) + P) % P;
+function pow(b: bigint, e: bigint) {
+  let r = 1n;
+  b = mod(b);
+  while (e > 0n) {
+    if (e & 1n) r = mod(r * b);
+    b = mod(b * b);
+    e >>= 1n;
+  }
+  return r;
+}
+const D = mod(-121665n * pow(121666n, P - 2n));
+const SQRT_M1 = pow(2n, (P - 1n) / 4n);
+
+/**
+ * True when a 32-byte address is a point on the ed25519 curve, i.e. it can have a private key (a wallet).
+ * Program-derived addresses (pool and vault authorities) are off the curve by construction.
+ * Same test as @solana/web3.js PublicKey.isOnCurve, written out to avoid a dependency.
+ */
+export function isOnCurve(address: string): boolean | null {
+  const b = base58Bytes(address);
+  if (!b || b.length !== 32) return null;
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? b[i] & 0x7f : b[i]);
+  const sign = (b[31] & 0x80) !== 0;
+  if (y >= P) return false;
+  const y2 = mod(y * y);
+  const u = mod(y2 - 1n);
+  const v = mod(D * y2 + 1n);
+  const v3 = mod(v * v * v);
+  let x = mod(u * v3 * pow(u * v3 * v3 * v, (P - 5n) / 8n));
+  const vx2 = mod(v * x * x);
+  if (vx2 === u) {
+    // x is a root
+  } else if (vx2 === mod(-u)) {
+    x = mod(x * SQRT_M1);
+  } else return false;
+  if (x === 0n && sign) return false;
+  return true;
+}
