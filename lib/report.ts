@@ -35,7 +35,7 @@ export type Report = {
   notListed: string[]; // sources that answered "not found" (404): an answer, not an outage
 };
 
-const lossText = (p: number) => (p < 0.1 ? "less than 0.1%" : `${p.toFixed(1)}%`);
+const lossText = (p: number) => (p < 0.1 ? "less than 0.1%" : p >= 99.95 ? "over 99.9%" : `${p.toFixed(1)}%`);
 
 const S_RPC: Source = "Solana RPC";
 const S_CG: Source = "CoinGecko API";
@@ -232,7 +232,7 @@ export async function buildReport(mint: string): Promise<Report> {
       id: "depth",
       title: "How much can actually be sold?",
       status: slips[1].loss > 10 ? "read" : "clear",
-      finding: `${usd(total)} of liquidity across ${poolList.length} pool${poolList.length > 1 ? "s" : ""}${liqToFdv !== null ? `, ${liqToFdv < 0.1 ? "<0.1" : liqToFdv.toFixed(1)}% of the ${usd(fdv)} fully diluted value` : ""}. A $1,000 sell into the deepest pool would lose about ${lossText(slips[1].loss)} to price impact.`,
+      finding: `${usd(total)} of liquidity across ${poolList.length} pool${poolList.length > 1 ? "s" : ""}${liqToFdv !== null ? `, ${liqToFdv < 0.1 ? "<0.1" : liqToFdv.toFixed(1)}% of the ${usd(fdv)} fully diluted value` : ""}. A $1,000 sell into the deepest pool would lose ${slips[1].loss >= 99.95 ? "almost all of it (over 99.9%)" : `about ${lossText(slips[1].loss)}`} to price impact.`,
       detail: [
         `Estimated price impact in the deepest pool (${poolName(deepest!.name)}): ${slips.map((x) => `${usd(x.s)} sell ${lossText(x.loss)}`).join(", ")}. Constant-product estimate, fees excluded; concentrated pools can differ.`,
         ...(deepest!.lockedLiquidityPct != null ? [`CoinGecko reports ${deepest!.lockedLiquidityPct.toFixed(0)}% of this pool's liquidity is locked.`] : []),

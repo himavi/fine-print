@@ -8,6 +8,32 @@ days later. CoinGecko onchain data, checked against the Solana chain.
 - Demo video (3 min): `<add the YouTube or Loom link>`
 - Track: Long Tail, Analytics, Data & Media with CoinGecko Data
 
+## Judge in 60 seconds
+
+No install, no wallet, no key needed. Every link below is the live app.
+
+1. **Census** (https://fine-print-five.vercel.app). The headline is the finding: *111 of 392 busy long-tail Solana tokens
+   traded over 50 times their pool liquidity in a day* (snapshot 8 Dec 2026, 10:29 UTC). Hover a dot on the chart, then
+   scroll to "Volume without depth" and "What the numbers say", a reading the census code writes from each snapshot.
+2. **One token's fine print**: QRL, the widest gap
+   ([/token/3x1y...qCBs](https://fine-print-five.vercel.app/token/3x1ydqRnN2Ca2DNTpDNzLqNzf169N47n6BrskmvDqCBs)):
+   mint and freeze revoked, yet the creator wallet holds about 83% and the only pool holds well under $1. Compare a
+   tokenized stock, TSLAx
+   ([/token/XsDo...zoB](https://fine-print-five.vercel.app/token/XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB)): deep
+   liquidity, but Token-2022 extensions let the issuer mint, freeze, pause and move holders' tokens.
+3. **Launch cohorts** (home page, "Launch cohorts: who is still here?"): batches of new pools captured on 7 and 8 Dec,
+   re-checked against CoinGecko each time the page loads, so survival is measured, not back-filled.
+4. **Wallet check**: [any address, prefilled](https://fine-print-five.vercel.app/wallet?address=8DaBQKtrS6HVMjyc6EZebgdiaXhLYGriDWKWWp1NpFF)
+   (a TSLAx pool on Raydium), or connect Phantom, Solflare or Backpack. Read-only, nothing is signed.
+5. **Embed and JSON**: a live card for writers,
+   [/embed/XsDo...zoB](https://fine-print-five.vercel.app/embed/XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB), and the
+   same report as JSON,
+   [/api/report/JUP...vCN](https://fine-print-five.vercel.app/api/report/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN)
+   (`"errors":[]` means CoinGecko and the Solana RPC both answered).
+
+Where the data comes from: every panel names its source under it ("Powered by CoinGecko API" with the endpoint, or
+"Solana RPC" with the method), so each number can be traced.
+
 ## What it is for
 
 Price charts do not show the clauses that matter most in a long-tail token: whether one address can still print more of it,
@@ -43,22 +69,28 @@ It has four parts:
 Fine Print describes what a token's code and market allow. It does not rate tokens as good or bad and it is not trading or
 investment advice.
 
-## What the first snapshot found (8 Dec 2026, 00:40 UTC)
+## What the census found (8 Dec 2026, 10:29 UTC)
 
-From the committed snapshot `data/snapshots/2026-12-08T00-40-13Z.json` (195 tokens, keyless run; each token's most liquid
-pool and 24h volume re-read at 00:56 UTC). Later snapshots replace these numbers on the site.
+From the committed snapshot `data/snapshots/2026-12-08T10-29-03Z.json` (392 tokens, Analyst key), the one the live site
+shows. The site's "What the numbers say" section is written from the same numbers by `lib/census.ts`.
 
-- **Volume without depth.** 50 of 195 busy long-tail tokens traded more than 50 times the liquidity of their most liquid pool
-  in 24 hours, $414M of reported volume in all. All 20 of PumpSwap's busiest tokens by volume did. One of them, a token
-  named QRL (Quantum Resistant Ledger), showed $32M of volume on a pool holding $5.71, with 28 holders and its creator
-  wallet holding 83% of supply; its token page at 00:51 UTC showed 2,029 buyers against 20 sellers.
-- **Tickers are not identities.** 18 tickers belonged to more than one mint in the sample, led by six different QRL tokens.
-- **Templates.** All 20 of FluxBeam's busiest tokens had near-identical pool liquidity and about $5.6k of daily volume each,
-  under names like ADA, MONERO and BCH.
-- **Powers.** 16 tokens still let one address mint, freeze, pause, tax or move holders' tokens. All 4 tokenized stocks
-  (by CoinGecko category) do by design, against 8.8% of the other 136 tokens with category data.
-- **Depth.** In the median token's most liquid pool, a $1,000 sell would lose about 38% to price impact
-  (constant-product estimate).
+- **Volume without depth.** 111 of 392 busy long-tail tokens traded at least 50 times the liquidity of their most liquid
+  pool in 24 hours, $577M of reported volume in all. On PumpSwap that was 38 of its 38 busiest tokens, on Meteora DAMM v2
+  36 of 39. The widest gap: a token named QRL showed $28M of 24h volume through a pool holding under $0.01, with 22
+  holders by CoinGecko's count and its creator wallet holding 83% of supply.
+- **Tickers are not identities.** 51 tickers belonged to more than one mint in the sample (151 tokens in all), led by QRL
+  with 10 different mints, ACR with 7 and QBTC with 6.
+- **Templates.** All 40 of FluxBeam's busiest tokens had pool liquidity between $740k and $747k and about $5.4k of daily
+  volume each, under unrelated names. On LaunchLab, 6 of the 40 busiest matched the same way.
+- **Reversed names.** 14 tokens (all from Bags) hide a right-to-left override character in their names, so wallets show
+  the letters reversed (GLITCH is stored as HCTILG). Searching for the ticker you see will not find them.
+- **Powers.** 33 of 392 tokens still let one address mint, freeze, pause, tax or move holders' tokens. All 7 tokenized
+  stocks and other RWAs (by CoinGecko category) do by design, against 6.8% of the other 385.
+- **Depth.** In the median token's most liquid pool, a $1,000 sell would lose about 43.7% to price impact
+  (constant-product estimate), and 266 tokens would lose more than 10%.
+
+The first, keyless census (8 Dec 00:40 UTC, 195 tokens) is kept in `data/snapshots/` too and showed the same pattern:
+50 of 195 tokens over 50 times their liquidity.
 
 ## Screenshots
 
@@ -164,7 +196,7 @@ Deploys to Vercel as a standard Next.js app; set `COINGECKO_API_KEY` and `COINGE
 
 ## Built during the hackathon
 
-New project, started on 8 Dec 2026 for Long Tail. No earlier code.
+New project built for Long Tail: the first commit is 7 Dec 2026, 00:22 UTC (8 Dec in India). No earlier code.
 
 ## Project layout
 
