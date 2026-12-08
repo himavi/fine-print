@@ -23,8 +23,8 @@ No install, no wallet, no key needed. Every link below is the live app.
    liquidity, but Token-2022 extensions let the issuer mint, freeze, pause and move holders' tokens.
 3. **Launch cohorts** (home page, "Launch cohorts: who is still here?"): batches of new pools captured on 7 and 8 Dec,
    re-checked against CoinGecko each time the page loads, so survival is measured, not back-filled.
-4. **Wallet check**: [any address, prefilled](https://fine-print-five.vercel.app/wallet?address=8DaBQKtrS6HVMjyc6EZebgdiaXhLYGriDWKWWp1NpFF)
-   (a TSLAx pool on Raydium), or connect Phantom, Solflare or Backpack. Read-only, nothing is signed.
+4. **Wallet check**: [any address, prefilled](https://fine-print-five.vercel.app/wallet?address=8aDaBQkTrS6HVMjyc6EZebgdiaXhLYGriDWKWWp1NpFF)
+   (a TSLAx pool on Raydium CLMM), or connect Phantom, Solflare or Backpack. Read-only, nothing is signed.
 5. **Embed and JSON**: a live card for writers,
    [/embed/XsDo...zoB](https://fine-print-five.vercel.app/embed/XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB), and the
    same report as JSON,
@@ -196,7 +196,7 @@ Deploys to Vercel as a standard Next.js app; set `COINGECKO_API_KEY` and `COINGE
 
 ## Built during the hackathon
 
-New project built for Long Tail: the first commit is 7 Dec 2026, 00:22 UTC (8 Dec in India). No earlier code.
+New project built for Long Tail: the first commit is 8 Dec 2026, 00:22 UTC. No earlier code.
 
 ## Project layout
 
