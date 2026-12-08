@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { latestCensus, cohortSnapshots } from "@/lib/snapshots";
-import { census, holderPowers, POWER_LABELS, isRwa, liq, vol24 } from "@/lib/census";
-import { ago, dexName, usd, utc, share } from "@/lib/format";
+import { census, holderPowers, holdersValid, POWER_LABELS, isRwa, liq, tickerKey, vol24 } from "@/lib/census";
+import { ago, dexName, usd, utc, share, sym } from "@/lib/format";
 import { StripChart } from "@/components/StripChart";
 import { CohortLive } from "@/components/CohortLive";
 import { TokenLookup } from "@/components/TokenLookup";
@@ -12,16 +12,42 @@ export default function Home() {
   const snap = latestCensus();
   const c = snap ? census(snap) : null;
   const cohorts = cohortSnapshots();
+  // The widest volume-to-liquidity gap in the census, shown under the headline as a concrete case.
+  const worst = c?.thinVolume[0] ?? null;
 
   return (
     <>
       {snap && c ? (
         <>
-          <h1 className="lede">{c.headline}</h1>
-          <p className="muted small" style={{ maxWidth: "var(--measure)", margin: "0 0 18px" }}>
-            Census of {c.n} tokens taken {utc(snap.takenAt)}. Pools, volume and holders from CoinGecko API; mint authorities and
-            Token-2022 extensions read from each mint account on Solana at the same time.
-          </p>
+          <div className="hero">
+            <div>
+              <p className="kicker">
+                <strong>Fine Print</strong> reads the small print of long-tail Solana tokens: how much money really stands behind the
+                volume, and who can still mint, freeze, pause or move holders&apos; tokens.
+              </p>
+              <h1 className="lede">{c.headline}</h1>
+            </div>
+            <div>
+              {worst && (
+                <p className="hero-case">
+                  Widest gap:{" "}
+                  <Link href={`/token/${worst.mint}`}>
+                    <strong>{sym(worst.symbol, worst.mint.slice(0, 6))}</strong>
+                  </Link>{" "}
+                  on {dexName(worst.dex)} traded <strong>{usd(vol24(worst))}</strong> in 24 hours through a pool holding{" "}
+                  <strong>{usd(liq(worst))}</strong>
+                  {holdersValid(worst) && worst.holders?.count != null && <>. CoinGecko counted {worst.holders.count.toLocaleString("en-US")} holders</>}
+                  {worst.devPct != null && worst.devPct >= 5 && <>, and the creator wallet held {worst.devPct.toFixed(0)}% of supply</>}.{" "}
+                  <Link href={`/token/${worst.mint}`}>Read its fine print live</Link>
+                </p>
+              )}
+              <p className="muted small" style={{ maxWidth: "var(--measure)", margin: "0 0 18px" }}>
+                Census of {c.n} actively traded long-tail tokens taken {utc(snap.takenAt)}: the busiest pools on {c.venues} Solana venues.
+                Pools, volume and holders from CoinGecko API; mint authorities and Token-2022 extensions read from each mint account on
+                Solana at the same time. Census numbers come from that dated snapshot; launch cohorts further down are re-checked live.
+              </p>
+            </div>
+          </div>
           <StripChart rows={snap.active!.rows} />
           <p className="source">
             Venue and liquidity: <a href={CG}>Powered by CoinGecko API</a> (<code>/onchain/networks/solana/dexes/&#123;dex&#125;/pools</code>,{" "}
@@ -54,17 +80,17 @@ export default function Home() {
                   </thead>
                   <tbody>
                     {c.thinVolume.slice(0, 12).map((r) => {
-                      const same = c.clones.find((k) => k.symbol === r.symbol.toUpperCase())?.mints ?? 1;
+                      const same = c.clones.find((k) => k.symbol === tickerKey(r.symbol))?.mints ?? 1;
                       return (
                         <tr key={r.mint}>
                           <td>
-                            <Link href={`/token/${r.mint}`}>{r.symbol || r.mint.slice(0, 6)}</Link>{" "}
+                            <Link href={`/token/${r.mint}`}>{sym(r.symbol, r.mint.slice(0, 6))}</Link>{" "}
                             <span className="muted small">{r.mint.slice(0, 4)}…{r.mint.slice(-4)}</span>
                           </td>
                           <td>{dexName(r.dex)}</td>
                           <td className="n">{usd(vol24(r))}</td>
                           <td className="n">{usd(liq(r))}</td>
-                          <td className="n">{r.holders?.count?.toLocaleString("en-US") ?? "n/a"}</td>
+                          <td className="n">{holdersValid(r) ? (r.holders?.count?.toLocaleString("en-US") ?? "n/a") : "n/a"}</td>
                           <td className="n">{r.devPct != null ? `${r.devPct.toFixed(0)}%` : "n/a"}</td>
                           <td className="n">{same > 1 ? `${same} mints` : "unique"}</td>
                           <td className="n">{ago(r.poolCreatedAt, Date.parse(snap.active!.takenAt))}</td>
@@ -113,7 +139,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="field">
-                <span className="cap">Tokenized assets that keep one</span>
+                <span className="cap">Tokenized assets that keep one (by CoinGecko category)</span>
                 <span className="figure">{c.rwa.n ? share(c.rwa.withPowers, c.rwa.n) : "n/a"}</span>
                 <div className="small muted">
                   {c.rwa.withPowers} of {c.rwa.n} stocks, ETFs and other RWAs
@@ -123,7 +149,8 @@ export default function Home() {
                 <span className="cap">Other tokens that keep one</span>
                 <span className="figure">{share(c.nonRwa.withPowers, c.nonRwa.n)}</span>
                 <div className="small muted">
-                  {c.nonRwa.withPowers} of {c.nonRwa.n} with CoinGecko category data; {c.nonRwa.mintOrFreeze} can mint or freeze
+                  {c.nonRwa.withPowers} of {c.nonRwa.n}; {c.nonRwa.mintOrFreeze} can mint or freeze. Includes stock tokens CoinGecko has not
+                  categorized
                 </div>
               </div>
               <div className="field">
@@ -132,10 +159,10 @@ export default function Home() {
                 <div className="small muted">{c.slip1kOver10} tokens lose more than 10%</div>
               </div>
               <div className="field">
-                <span className="cap">Median top-10 holder share</span>
-                <span className="figure">{c.medianTop10 !== null ? `${c.medianTop10.toFixed(0)}%` : "n/a"}</span>
+                <span className="cap">Median number of holders</span>
+                <span className="figure">{c.medianHolders !== null ? Math.round(c.medianHolders).toLocaleString("en-US") : "n/a"}</span>
                 <div className="small muted">
-                  {c.top10Over50} of {c.holdersKnown} above 50%
+                  {c.holdersUnder100} of {c.holderCountKnown} tokens have fewer than 100 (CoinGecko count)
                 </div>
               </div>
             </div>
@@ -156,7 +183,10 @@ export default function Home() {
           <section className="block" aria-labelledby="venue-h">
             <header>
               <h2 id="venue-h">By venue</h2>
-              <p>Each token counted once, under the venue it was sampled from. Liquidity and sell loss use the token&apos;s most liquid pool.</p>
+              <p>
+                Each token counted once, under the venue it was sampled from. Liquidity and sell loss use the token&apos;s most liquid pool.
+                Top-10 share counts every address, including pools and launchpad bonding curves, so young tokens sit near 100%.
+              </p>
             </header>
             <div className="table-wrap">
               <table>
@@ -186,7 +216,7 @@ export default function Home() {
             </div>
             <p className="source">
               Method: {snap.active!.method} Holder shares from <a href={CG}>CoinGecko API</a> token info, available for{" "}
-              {c.holdersKnown} tokens.
+              {c.holdersKnown} tokens{c.holdersInvalid ? `; ${c.holdersInvalid} left out because CoinGecko reported a top-10 share above 100%` : ""}.
             </p>
           </section>
 
@@ -214,7 +244,7 @@ export default function Home() {
                     .map((r) => (
                       <tr key={r.mint}>
                         <td>
-                          <Link href={`/token/${r.mint}`}>{r.symbol || r.mint.slice(0, 6)}</Link>
+                          <Link href={`/token/${r.mint}`}>{sym(r.symbol, r.mint.slice(0, 6))}</Link>
                           {isRwa(r) && <span className="muted small"> tokenized asset</span>}
                         </td>
                         <td>{dexName(r.dex)}</td>

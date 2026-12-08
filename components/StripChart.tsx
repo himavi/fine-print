@@ -1,6 +1,6 @@
 import type { ActiveRow } from "@/lib/snapshot-types";
 import { holderPowers, liq, vol24, POWER_LABELS } from "@/lib/census";
-import { dexName, usd } from "@/lib/format";
+import { dexName, sym, usd } from "@/lib/format";
 
 // One row per venue, every sampled token placed by the liquidity of its most liquid pool (log scale).
 // Filled stamp-red dots keep at least one power over holders; hollow dots keep none.
@@ -50,12 +50,22 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
           const pinned = rows.filter((r) => r.dex === v && liq(r) <= 10).length;
           return (
             <g key={v}>
+              <line x1={LEFT} x2={W - RIGHT} y1={cy} y2={cy} stroke="var(--rule)" strokeWidth={1} />
               {pinned > 1 && (
-                <text x={x(10) + 12} y={cy + 4} fontSize={12} fontWeight={650} fill="var(--stamp)">
+                <text
+                  x={x(10) + 12}
+                  y={cy + 4}
+                  fontSize={12}
+                  fontWeight={650}
+                  fill="var(--stamp)"
+                  stroke="var(--sheet)"
+                  strokeWidth={4}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                >
                   {pinned} at $10 or less
                 </text>
               )}
-              <line x1={LEFT} x2={W - RIGHT} y1={cy} y2={cy} stroke="var(--rule)" strokeWidth={1} />
               <text x={LEFT - 12} y={cy + 4} textAnchor="end" fontSize={13} fill="var(--ink-2)">
                 {dexName(v)}
               </text>
@@ -66,7 +76,7 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
           const i = venues.indexOf(r.dex);
           const cy = TOP + i * ROW + ROW / 2 + (hash(r.mint) - 0.5) * (ROW - 12);
           const p = holderPowers(r);
-          const label = `${r.symbol || r.mint.slice(0, 6)}: ${usd(liq(r))} liquidity, ${usd(vol24(r))} 24h volume. ${
+          const label = `${sym(r.symbol, r.mint.slice(0, 6))}: ${usd(liq(r))} liquidity, ${usd(vol24(r))} 24h volume. ${
             p.length ? "Powers: " + p.map((q) => POWER_LABELS[q.id]).join(", ") : "No powers over holders"
           }.`;
           return (
@@ -86,6 +96,9 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
           );
         })}
       </svg>
+      <p className="strip-hint" aria-hidden>
+        Scroll sideways to see the whole chart.
+      </p>
       <figcaption className="legend">
         <span>
           <span className="dot-key" style={{ background: "var(--stamp)" }} />

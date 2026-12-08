@@ -1,6 +1,6 @@
 // Pure aggregation over a committed snapshot: no network calls here.
 import type { ActiveRow, Snapshot } from "./snapshot-types.ts";
-import { dexName, median, sellSlippage, share, usd } from "./format.ts";
+import { dexName, hasBidi, median, plain, rendered, sellSlippage, share, sym, usd } from "./format.ts";
 
 export const POWER_LABELS: Record<string, string> = {
   mint: "Can mint more",
@@ -33,6 +33,16 @@ export const liq = (r: ActiveRow) =>
   r.deepestPool && r.deepestPool !== r.pool && (r.deepestReserveUsd ?? 0) > r.reserveUsd ? r.deepestReserveUsd! : r.reserveUsd;
 export const vol24 = (r: ActiveRow) => r.tokenVolH24 ?? r.volH24;
 
+/**
+ * CoinGecko's holder distribution is occasionally inconsistent (a top-10 share above 100% of supply, seen alongside a
+ * holder count that later reads very differently). Such rows are left out of holder statistics rather than guessed at.
+ * Shares of 100.0001% are rounding and are kept.
+ */
+/** A ticker as a holder sees it in a wallet, case-folded: two mints with the same key look identical. */
+export const tickerKey = (s: string | null | undefined) => rendered(s).toUpperCase();
+
+export const holdersValid = (r: ActiveRow) => r.holders != null && (r.holders.top10 == null || r.holders.top10 <= 100.01);
+
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 export type VenueStat = {
@@ -53,12 +63,18 @@ export type Census = {
   rwa: { n: number; withPowers: number };
   nonRwa: { n: number; withPowers: number; mintOrFreeze: number };
   holdersKnown: number;
+  holdersInvalid: number;
+  medianHolders: number | null;
+  holdersUnder100: number;
+  holderCountKnown: number;
   medianTop10: number | null;
   top10Over50: number;
   medianSlip1k: number | null;
   slip1kOver10: number;
   thinVolume: ActiveRow[]; // 24h volume at least 50x total liquidity
   thinVolumeUsd: number;
+  thinMedianHolders: number | null;
+  spoofed: ActiveRow[]; // names hiding a bidirectional override character
   ghostVenues: { dex: string; name: string; n: number; thin: number }[]; // venues where most sampled tokens are thin
   clones: { symbol: string; mints: number }[]; // tickers used by more than one mint in the sample
   cloneTokens: number;
@@ -86,7 +102,10 @@ export function census(s: Snapshot): Census | null {
   const rwaRows = infoRows.filter(isRwa);
   const other = infoRows.filter((r) => !isRwa(r));
   const mintOrFreeze = other.filter((r) => r.powers.some((p) => p.id === "mint" || p.id === "freeze")).length;
-  const withHolders = rows.filter((r) => r.holders?.top10 != null);
+  const withHolders = rows.filter((r) => holdersValid(r) && r.holders?.top10 != null);
+  const holdersInvalid = rows.filter((r) => r.holders != null && !holdersValid(r)).length;
+  const counts = rows.filter((r) => holdersValid(r) && r.holders?.count != null).map((r) => r.holders!.count!);
+  const spoofed = rows.filter((r) => hasBidi(r.symbol) || hasBidi(r.name));
   const top10s = withHolders.map((r) => r.holders!.top10!);
   const slips = rows.map((r) => sellSlippage(liq(r), 1000) * 100);
   const thinVolume = rows
@@ -102,7 +121,10 @@ export function census(s: Snapshot): Census | null {
 
   const thinSet = new Set(thinVolume.map((r) => r.mint));
   const symCount = new Map<string, number>();
-  for (const r of rows) if (r.symbol) symCount.set(r.symbol.toUpperCase(), (symCount.get(r.symbol.toUpperCase()) ?? 0) + 1);
+  for (const r of rows) {
+    const k = tickerKey(r.symbol);
+    if (k) symCount.set(k, (symCount.get(k) ?? 0) + 1);
+  }
   const clones = [...symCount.entries()].filter(([, k]) => k > 1).map(([symbol, mints]) => ({ symbol, mints })).sort((a, b) => b.mints - a.mints);
   const cloneTokens = clones.reduce((t, c) => t + c.mints, 0);
 
@@ -116,7 +138,7 @@ export function census(s: Snapshot): Census | null {
         n: vr.length,
         withPowers: vr.filter((r) => holderPowers(r).length > 0).length,
         medianReserve: median(vr.map(liq)),
-        medianTop10: median(vr.filter((r) => r.holders?.top10 != null).map((r) => r.holders!.top10!)),
+        medianTop10: median(vr.filter((r) => holdersValid(r) && r.holders?.top10 != null).map((r) => r.holders!.top10!)),
         medianSlip1k: median(vr.map((r) => sellSlippage(liq(r), 1000) * 100)),
       };
     })
@@ -153,7 +175,7 @@ export function census(s: Snapshot): Census | null {
     }
   }
   const thinVolumeUsd = thinVolume.reduce((t, r) => t + vol24(r), 0);
-  const thinHolders = median(thinVolume.filter((r) => r.holders?.count != null).map((r) => r.holders!.count!));
+  const thinHolders = median(thinVolume.filter((r) => holdersValid(r) && r.holders?.count != null).map((r) => r.holders!.count!));
 
   const medTop10 = median(top10s);
   const medSlip = median(slips);
@@ -176,7 +198,9 @@ export function census(s: Snapshot): Census | null {
     );
   if (medTop10 !== null)
     notes.push(
-      `For the ${withHolders.length} tokens with CoinGecko holder data, the top 10 addresses hold a median ${medTop10.toFixed(0)}% of supply, and ${top10s.filter((x) => x > 50).length} tokens have more than half of supply in ten addresses. Those top-10 lists include pool and exchange accounts.`,
+      `Most of these tokens have very few holders. By CoinGecko's count the median one has ${Math.round(median(counts) ?? 0)}, and ${counts.filter((x) => x < 100).length} of ${counts.length} have fewer than 100. The top 10 addresses hold a median ${medTop10.toFixed(1)}% of supply, but those top-10 lists include pools and launchpad bonding curves, which on a young token hold most of it.${
+        holdersInvalid ? ` ${holdersInvalid} tokens are left out of holder figures because CoinGecko reported a top-10 share above 100% of supply for them at snapshot time.` : ""
+      }`,
     );
   if (medSlip !== null)
     notes.push(
@@ -186,7 +210,7 @@ export function census(s: Snapshot): Census | null {
     notes.push(
       `${thinVolume.length} tokens traded at least 50 times the liquidity of their most liquid pool in 24 hours, ${usd(thinVolumeUsd)} in all, for example ${thinVolume
         .slice(0, 3)
-        .map((r) => `${r.symbol || "unnamed"} (${usd(vol24(r))} volume on ${usd(liq(r))} of liquidity)`)
+        .map((r) => `${sym(r.symbol, "unnamed")} (${usd(vol24(r))} volume on ${usd(liq(r))} of liquidity)`)
         .join(", ")}.${
         ghostVenues.length
           ? ` On ${andList(ghostVenues.map((v) => `${v.name} (${v.thin} of its ${v.n} busiest)`))}, most of the busiest pools look like this.`
@@ -199,15 +223,26 @@ export function census(s: Snapshot): Census | null {
     notes.push(
       `${clones.length} tickers are used by more than one token in this sample (${cloneTokens} tokens in all), led by ${clones
         .slice(0, 3)
-        .map((c) => `${c.symbol} (${c.mints} different mints)`)
+        .map((c) => `${sym(c.symbol)} (${c.mints} different mints)`)
         .join(", ")}. A ticker is not an identity on Solana; the mint address is.`,
     );
   for (const t of twins)
     notes.push(
       `On ${t.name}, ${t.n} of the ${t.of} busiest tokens look like copies of one another: liquidity between ${usd(t.liqLo)} and ${usd(t.liqHi)} and about ${usd(t.volMed)} of daily volume each, under names such as ${t.symbols
         .slice(0, 4)
+        .map((x) => sym(x))
         .join(", ")}. Numbers that match this closely across unrelated tokens suggest one template, not independent markets.`,
     );
+  if (spoofed.length) {
+    const sv = [...new Set(spoofed.map((r) => dexName(r.dex)))];
+    notes.push(
+      `${spoofed.length} token${spoofed.length > 1 ? "s hide" : " hides"} an invisible right-to-left override character in ${spoofed.length > 1 ? "their names" : "its name"} (${andList(sv)}), so wallets and web pages show the letters reversed: ${[...spoofed]
+        .sort((a, b) => Number(rendered(b.symbol) !== plain(b.symbol)) - Number(rendered(a.symbol) !== plain(a.symbol)))
+        .slice(0, 3)
+        .map((r) => sym(r.symbol))
+        .join(", ")}. Searching for the ticker you see will not find the token, and checks that compare stored names miss it, so a name can pass for one already taken.`,
+    );
+  }
   if (cgChainDisagree.length)
     notes.push(
       `For ${cgChainDisagree.length} tokens, CoinGecko's mint or freeze flag differs from what the chain says right now. Fine Print shows both and treats the chain as current.`,
@@ -221,12 +256,18 @@ export function census(s: Snapshot): Census | null {
     rwa: { n: rwaRows.length, withPowers: rwaRows.filter((r) => holderPowers(r).length).length },
     nonRwa: { n: other.length, withPowers: other.filter((r) => holderPowers(r).length).length, mintOrFreeze },
     holdersKnown: withHolders.length,
+    holdersInvalid,
+    medianHolders: median(counts),
+    holdersUnder100: counts.filter((x) => x < 100).length,
+    holderCountKnown: counts.length,
     medianTop10: medTop10,
     top10Over50: top10s.filter((x) => x > 50).length,
     medianSlip1k: medSlip,
     slip1kOver10: slips.filter((x) => x > 10).length,
     thinVolume,
     thinVolumeUsd,
+    thinMedianHolders: thinHolders,
+    spoofed,
     ghostVenues,
     clones,
     cloneTokens,
