@@ -1,29 +1,36 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { buildReport } from "@/lib/report";
 import { isAddress } from "@/lib/solana";
 import { ago, dexName, plain, poolName, rendered, short, sym, usd, utc } from "@/lib/format";
-import { tokenInfo } from "@/lib/cg";
 import { Sparkline } from "@/components/Sparkline";
 import { CopyEmbed } from "@/components/CopyEmbed";
 import { TokenLookup } from "@/components/TokenLookup";
+import { shareSummary } from "@/lib/share";
 
 const CG = "https://www.coingecko.com/en/api?utm_source=fine-print&utm_medium=referral";
+
+// One report per request: generateMetadata and the page share it.
+const getReport = cache(buildReport);
 
 export async function generateMetadata({ params }: { params: Promise<{ mint: string }> }): Promise<Metadata> {
   const { mint } = await params;
   if (!isAddress(mint)) return { title: "Not a token address | Fine Print" };
-  // Same cached call the page makes, so this adds no extra request.
-  const info = await tokenInfo(mint).catch(() => null);
-  const label = info?.symbol ? `${rendered(info.symbol)} (${short(mint)})` : short(mint);
-  const description = `What ${info?.symbol ? rendered(info.symbol) : "this Solana token"}'s mint account allows, who holds it and how deep its exit is: CoinGecko onchain data checked against the Solana chain.`;
-  return { title: `${label}: the fine print | Fine Print`, description, openGraph: {
-      title: `${label}: the fine print`,
-      description,
-      siteName: "Fine Print",
-      images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
-    } };
+  const r = await getReport(mint).catch(() => null);
+  const symbol = r?.info?.symbol ? rendered(r.info.symbol) : null;
+  const label = symbol ? `${symbol} (${short(mint)})` : short(mint);
+  const summary = r ? shareSummary(r) : "";
+  const description = `${summary ? `${summary} ` : ""}What ${symbol ?? "this Solana token"}'s mint account allows, who holds it and how deep its exit is: CoinGecko onchain data checked against the Solana chain.`;
+  const title = `${label}: the fine print`;
+  // No images here: the colocated opengraph-image.tsx draws this token's own card, and an explicit image would override it.
+  return {
+    title: `${title} | Fine Print`,
+    description,
+    openGraph: { title, description, siteName: "Fine Print", type: "article", url: `/token/${mint}` },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
 const STAMP = { clear: "Clear", read: "Read this", unknown: "Unknown" } as const;
@@ -31,7 +38,7 @@ const STAMP = { clear: "Clear", read: "Read this", unknown: "Unknown" } as const
 export default async function TokenPage({ params }: { params: Promise<{ mint: string }> }) {
   const { mint } = await params;
   if (!isAddress(mint)) notFound();
-  const r = await buildReport(mint);
+  const r = await getReport(mint);
   const name = rendered(r.info?.name) || poolName(r.pools[0]?.name).split(" / ")[0] || short(mint);
   const symbol = plain(r.info?.symbol) ? sym(r.info?.symbol) : "";
   const flagged = r.clauses.filter((c) => c.status === "read").length;
