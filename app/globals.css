@@ -393,6 +393,26 @@ button.ghost {
   color: var(--ink);
   border-radius: 3px;
 }
+/* ---------- share row ---------- */
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+.share .share-btn {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.share .share-btn:hover {
+  background: var(--ink);
+  color: var(--sheet);
+}
 button:disabled {
   opacity: 0.55;
   cursor: progress;

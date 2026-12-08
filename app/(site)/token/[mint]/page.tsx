@@ -8,7 +8,8 @@ import { ago, dexName, plain, poolName, rendered, short, sym, usd, utc } from "@
 import { Sparkline } from "@/components/Sparkline";
 import { CopyEmbed } from "@/components/CopyEmbed";
 import { TokenLookup } from "@/components/TokenLookup";
-import { shareSummary } from "@/lib/share";
+import { ShareLinks } from "@/components/ShareLinks";
+import { shareSummary, shareText, tokenUrl } from "@/lib/share";
 
 const CG = "https://www.coingecko.com/en/api?utm_source=fine-print&utm_medium=referral";
 
@@ -84,6 +85,8 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
           Read {utc(r.generatedAt)}
         </div>
       </div>
+
+      <ShareLinks text={shareText(r)} url={tokenUrl(mint)} embed="#embed" />
 
       {r.errors.length > 0 && (
         <p className="note" role="status">
@@ -216,10 +219,13 @@ export default async function TokenPage({ params }: { params: Promise<{ mint: st
         </section>
       )}
 
-      <section className="block" aria-labelledby="embed-h">
+      <section className="block" id="embed" aria-labelledby="embed-h">
         <header>
-          <h2 id="embed-h">Put this on your page</h2>
-          <p>A live fine-print card for newsletters and blogs. It re-reads the chain and CoinGecko each time it loads.</p>
+          <h2 id="embed-h">Embed this card</h2>
+          <p>
+            A live fine-print card for newsletters and blogs. Paste the snippet into your page; it re-reads the chain and CoinGecko each
+            time it loads. Sharing the link instead shows a preview card with this token&apos;s own numbers.
+          </p>
         </header>
         <CopyEmbed mint={mint} />
         <p className="small muted" style={{ marginTop: 10 }}>

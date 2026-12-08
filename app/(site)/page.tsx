@@ -5,6 +5,8 @@ import { ago, dexName, usd, utc, share, sym } from "@/lib/format";
 import { StripChart } from "@/components/StripChart";
 import { CohortLive } from "@/components/CohortLive";
 import { TokenLookup } from "@/components/TokenLookup";
+import { ShareLinks } from "@/components/ShareLinks";
+import { SITE_URL } from "@/lib/share";
 
 const CG = "https://www.coingecko.com/en/api?utm_source=fine-print&utm_medium=referral";
 
@@ -14,6 +16,14 @@ export default function Home() {
   const cohorts = cohortSnapshots();
   // The widest volume-to-liquidity gap in the census, shown under the headline as a concrete case.
   const worst = c?.thinVolume[0] ?? null;
+  // Snapshot numbers, so the post links the census page (which shows the same snapshot) and dates the claim.
+  let worstPost = "";
+  if (snap && c && worst) {
+    const dev = worst.devPct != null && worst.devPct >= 5 ? `, its creator wallet holding ${worst.devPct.toFixed(0)}% of supply` : "";
+    const first = `Fine Print census, ${utc(snap.takenAt)}: ${sym(worst.symbol, worst.mint.slice(0, 6))} traded ${usd(vol24(worst))} in 24 hours through a pool holding ${usd(liq(worst))}${dev}.`;
+    const second = ` ${c.thinVolume.length} of ${c.n} busy long-tail Solana tokens traded over 50 times their pool liquidity in a day.`;
+    worstPost = first.length + second.length <= 250 ? first + second : first;
+  }
 
   return (
     <>
@@ -41,6 +51,7 @@ export default function Home() {
                   <Link href={`/token/${worst.mint}`}>Read its fine print live</Link>
                 </p>
               )}
+              {worstPost && <ShareLinks text={worstPost} url={`${SITE_URL}/`} />}
               <p className="muted small" style={{ maxWidth: "var(--measure)", margin: "0 0 18px" }}>
                 Census of {c.n} actively traded long-tail tokens taken {utc(snap.takenAt)}: the busiest pools on {c.venues} Solana venues.
                 Pools, volume and holders from CoinGecko API; mint authorities and Token-2022 extensions read from each mint account on
