@@ -1,0 +1,34 @@
+# Takes a census snapshot every day and commits it, so launch cohorts keep ageing on the site.
+# Needs a repository secret COINGECKO_API_KEY (the hackathon Analyst key). Optional secret SOLANA_RPC_URL.
+name: daily snapshot
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Take snapshot
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          COINGECKO_API_PLAN: pro
+          SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
+        run: node scripts/snapshot.ts
+      - name: Commit snapshot
+        run: |
+          git config user.name "fine-print-bot"
+          git config user.email "fine-print-bot@users.noreply.github.com"
+          git add data/snapshots lib/snapshots.generated.ts
+          git diff --cached --quiet || git commit -m "Daily snapshot $(date -u +%Y-%m-%d)"
+          git push

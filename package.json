@@ -1,0 +1,25 @@
+{
+  "name": "fine-print",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fine Print: the Solana long tail, read clause by clause. CoinGecko onchain data + Solana RPC.",
+  "scripts": {
+    "dev": "next dev -p 3010",
+    "build": "next build",
+    "start": "next start -p 3010",
+    "snapshot": "node --env-file-if-exists=.env.local scripts/snapshot.ts",
+    "check": "node --env-file-if-exists=.env.local scripts/check.ts"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  },
+  "type": "module"
+}

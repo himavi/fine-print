@@ -1,0 +1,211 @@
+import Link from "next/link";
+import { latestCensus, cohortSnapshots } from "@/lib/snapshots";
+import { census, holderPowers, POWER_LABELS, isRwa } from "@/lib/census";
+import { dexName, usd, utc, share } from "@/lib/format";
+import { StripChart } from "@/components/StripChart";
+import { CohortLive } from "@/components/CohortLive";
+import { TokenLookup } from "@/components/TokenLookup";
+
+const CG = "https://www.coingecko.com/en/api?utm_source=fine-print&utm_medium=referral";
+
+export default function Home() {
+  const snap = latestCensus();
+  const c = snap ? census(snap) : null;
+  const cohorts = cohortSnapshots();
+
+  return (
+    <>
+      {snap && c ? (
+        <>
+          <h1 className="lede">{c.headline}</h1>
+          <p className="muted small" style={{ maxWidth: "var(--measure)", margin: "0 0 18px" }}>
+            Census of {c.n} tokens taken {utc(snap.takenAt)}. Pools, volume and holders from CoinGecko API; mint authorities and
+            Token-2022 extensions read from each mint account on Solana at the same time.
+          </p>
+          <StripChart rows={snap.active!.rows} />
+          <p className="source">
+            Pool depth and venue: <a href={CG}>Powered by CoinGecko API</a> (<code>/onchain/networks/solana/dexes/&#123;dex&#125;/pools</code>).
+            Powers: Solana RPC <code>getMultipleAccounts</code> on {c.n} mint accounts.
+          </p>
+
+          <section className="block" aria-labelledby="powers-h">
+            <header>
+              <h2 id="powers-h">The powers people keep</h2>
+              <p>Each bar counts tokens where a single address can still do this to every holder, read from the mint account on chain.</p>
+            </header>
+            <div className="bars">
+              {c.powerCounts.map((p) => (
+                <div className="bar-row" key={p.id}>
+                  <span>{p.label}</span>
+                  <div className="bar-track" aria-hidden>
+                    <div className="bar-fill" style={{ width: `${(p.n / c.n) * 100}%` }} />
+                  </div>
+                  <span className="n num">
+                    {p.n} <span className="muted small">/ {c.n}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="fields" style={{ marginTop: 24 }}>
+              <div className="field">
+                <span className="cap">Keep any power over holders</span>
+                <span className="figure">{share(c.anyPower, c.n)}</span>
+                <div className="small muted">
+                  {c.anyPower} of {c.n} tokens
+                </div>
+              </div>
+              <div className="field">
+                <span className="cap">Tokenized assets that keep one</span>
+                <span className="figure">{c.rwa.n ? share(c.rwa.withPowers, c.rwa.n) : "n/a"}</span>
+                <div className="small muted">
+                  {c.rwa.withPowers} of {c.rwa.n} stocks, ETFs and other RWAs
+                </div>
+              </div>
+              <div className="field">
+                <span className="cap">Everything else that keeps one</span>
+                <span className="figure">{share(c.nonRwa.withPowers, c.nonRwa.n)}</span>
+                <div className="small muted">
+                  {c.nonRwa.withPowers} of {c.nonRwa.n}; {c.nonRwa.mintOrFreeze} can mint or freeze
+                </div>
+              </div>
+              <div className="field">
+                <span className="cap">Median loss on a $1,000 sell</span>
+                <span className="figure">{c.medianSlip1k !== null ? `${c.medianSlip1k.toFixed(1)}%` : "n/a"}</span>
+                <div className="small muted">{c.slip1kOver10} tokens lose more than 10%</div>
+              </div>
+              <div className="field">
+                <span className="cap">Median top-10 holder share</span>
+                <span className="figure">{c.medianTop10 !== null ? `${c.medianTop10.toFixed(0)}%` : "n/a"}</span>
+                <div className="small muted">
+                  {c.top10Over50} of {c.holdersKnown} above 50%
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="block" aria-labelledby="reading-h">
+            <header>
+              <h2 id="reading-h">What the numbers say</h2>
+              <p>Written from this snapshot&apos;s numbers by the census code, not by hand.</p>
+            </header>
+            <div className="reading">
+              {c.notes.map((n, i) => (
+                <p key={i}>{n}</p>
+              ))}
+            </div>
+          </section>
+
+          <section className="block" aria-labelledby="venue-h">
+            <header>
+              <h2 id="venue-h">By venue</h2>
+              <p>Each token counted once, under the venue of its deepest sampled pool.</p>
+            </header>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Venue</th>
+                    <th className="n">Tokens</th>
+                    <th className="n">Keep a power</th>
+                    <th className="n">Median pool depth</th>
+                    <th className="n">Median $1k sell loss</th>
+                    <th className="n">Median top-10 share</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.byVenue.map((v) => (
+                    <tr key={v.dex}>
+                      <td>{v.name}</td>
+                      <td className="n">{v.n}</td>
+                      <td className="n">{share(v.withPowers, v.n)}</td>
+                      <td className="n">{usd(v.medianReserve)}</td>
+                      <td className="n">{v.medianSlip1k !== null ? `${v.medianSlip1k.toFixed(1)}%` : "n/a"}</td>
+                      <td className="n">{v.medianTop10 !== null ? `${v.medianTop10.toFixed(0)}%` : "n/a"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="source">
+              Method: {snap.active!.method} Holder shares from <a href={CG}>CoinGecko API</a> token info, available for{" "}
+              {c.holdersKnown} tokens.
+            </p>
+          </section>
+
+          <section className="block" aria-labelledby="powerlist-h">
+            <header>
+              <h2 id="powerlist-h">Tokens that keep the strongest powers</h2>
+              <p>Mint, freeze, permanent delegate, pause or an active transfer hook. Click any token for its full fine print.</p>
+            </header>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Token</th>
+                    <th>Venue</th>
+                    <th>Powers</th>
+                    <th className="n">Pool depth</th>
+                    <th className="n">24h volume</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snap
+                    .active!.rows.filter((r) => holderPowers(r).some((p) => p.severity === "high"))
+                    .sort((a, b) => b.reserveUsd - a.reserveUsd)
+                    .slice(0, 25)
+                    .map((r) => (
+                      <tr key={r.mint}>
+                        <td>
+                          <Link href={`/token/${r.mint}`}>{r.symbol || r.mint.slice(0, 6)}</Link>
+                          {isRwa(r) && <span className="muted small"> tokenized asset</span>}
+                        </td>
+                        <td>{dexName(r.dex)}</td>
+                        <td className="small">{holderPowers(r).map((p) => POWER_LABELS[p.id]).join(", ")}</td>
+                        <td className="n">{usd(r.reserveUsd)}</td>
+                        <td className="n">{usd(r.volH24)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <h1 className="lede">The Solana long tail, read clause by clause.</h1>
+          <p className="note">No census snapshot yet. Run <code>npm run snapshot</code> to take one.</p>
+        </>
+      )}
+
+      <section className="block" id="cohorts" aria-labelledby="cohort-h">
+        <header>
+          <h2 id="cohort-h">Launch cohorts: who is still here?</h2>
+          <p>
+            Each row is a batch of brand-new Solana pools captured when they appeared. The page re-checks every token in the batch
+            right now, so the older a cohort gets, the more it says about how many launches last.
+          </p>
+        </header>
+        {cohorts.length ? (
+          <CohortLive
+            baselines={cohorts.map((s) => ({
+              takenAt: s.launches!.takenAt,
+              n: new Set(s.launches!.rows.map((r) => r.mint)).size,
+              windowFrom: s.launches!.windowFrom,
+              windowTo: s.launches!.windowTo,
+            }))}
+          />
+        ) : (
+          <p className="muted">No launch cohorts captured yet.</p>
+        )}
+      </section>
+
+      <section className="block" aria-labelledby="lookup-h">
+        <header>
+          <h2 id="lookup-h">Read any token&apos;s fine print</h2>
+          <p>Paste a Solana token mint address. You get every power its issuer still holds, who holds it and how deep the exit is.</p>
+        </header>
+        <TokenLookup />
+      </section>
+    </>
+  );
+}

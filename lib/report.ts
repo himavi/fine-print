@@ -1,0 +1,242 @@
+// Builds the per-token "fine print" report: CoinGecko onchain data + live Solana RPC reads.
+import { cgMode, poolOhlcv, tokenInfo, tokenPools, topHolders, type Pool, type TokenInfo } from "./cg.ts";
+import { KNOWN_PROGRAMS, SYSTEM_PROGRAM, accountOwners, mintFacts, ownerBalance, type MintFacts, type Power } from "./solana.ts";
+import { sellSlippage, usd } from "./format.ts";
+
+export type Source = "Solana RPC" | "CoinGecko API" | "CoinGecko API + Solana RPC";
+
+export type Clause = {
+  id: string;
+  title: string;
+  status: "clear" | "read" | "unknown";
+  finding: string;
+  detail?: string[];
+  source: Source;
+};
+
+export type HolderRow = { rank: number; address: string; pct: number | null; kind: string; label: string | null };
+
+export type Report = {
+  mint: string;
+  generatedAt: string;
+  cgMode: string;
+  info: TokenInfo | null;
+  pools: Pool[];
+  facts: MintFacts | null;
+  ohlcv: { t: number; c: number; v: number }[];
+  ohlcvPool: Pool | null;
+  holders: HolderRow[] | null;
+  devLive: { owner: string; amount: number; pct: number | null } | null;
+  clauses: Clause[];
+  errors: string[];
+};
+
+const lossText = (p: number) => (p < 0.1 ? "less than 0.1%" : `${p.toFixed(1)}%`);
+
+const S_RPC: Source = "Solana RPC";
+const S_CG: Source = "CoinGecko API";
+const S_BOTH: Source = "CoinGecko API + Solana RPC";
+
+function powerClause(id: string, title: string, facts: MintFacts | null, cgFlag: string | null | undefined): Clause {
+  if (!facts)
+    return {
+      id,
+      title,
+      status: cgFlag === "yes" ? "read" : cgFlag === "no" ? "clear" : "unknown",
+      finding:
+        cgFlag === "yes" ? "CoinGecko reports this authority is still set." : cgFlag === "no" ? "CoinGecko reports this authority is revoked." : "Could not read the mint account.",
+      source: S_CG,
+    };
+  const p = facts.powers.find((x) => x.id === id);
+  const chain = !!p;
+  const cg = cgFlag === "yes" ? true : cgFlag === "no" ? false : null;
+  const disagree = cg !== null && cg !== chain;
+  const detail: string[] = [];
+  if (p?.holder) detail.push(`Held by ${p.holder}`);
+  if (disagree) detail.push(`CoinGecko's flag says "${cgFlag}". The chain read above is current and takes precedence.`);
+  return {
+    id,
+    title,
+    status: chain ? "read" : "clear",
+    finding: chain ? p!.meaning : id === "mint" ? "Revoked on chain. Supply is fixed." : "Revoked on chain. No one can freeze holder accounts.",
+    detail,
+    source: cg !== null ? S_BOTH : S_RPC,
+  };
+}
+
+export async function buildReport(mint: string): Promise<Report> {
+  const errors: string[] = [];
+  const soft = async <T>(label: string, p: Promise<T>): Promise<T | null> => {
+    try {
+      return await p;
+    } catch (e) {
+      errors.push(`${label}: ${(e as Error).message}`);
+      return null;
+    }
+  };
+
+  const [info, pools, factsMap] = await Promise.all([
+    soft("CoinGecko token info", tokenInfo(mint)),
+    soft("CoinGecko pools", tokenPools(mint)),
+    soft("Solana mint account", mintFacts([mint])),
+  ]);
+  const facts = factsMap?.get(mint) ?? null;
+  const poolList = (pools ?? []).slice().sort((a, b) => b.reserveUsd - a.reserveUsd);
+  const deepest = poolList[0] ?? null;
+
+  const [ohlcvRaw, devAmount, top] = await Promise.all([
+    deepest ? soft("CoinGecko OHLCV", poolOhlcv(deepest.address, "hour", 168, mint)) : Promise.resolve(null),
+    info?.developer ? soft("Solana developer balance", ownerBalance(info.developer, mint)) : Promise.resolve(null),
+    soft("CoinGecko top holders", topHolders(mint, 20)),
+  ]);
+
+  // Label top holders as wallets or program-owned accounts (pools, bonding curves, escrows).
+  let holders: HolderRow[] | null = null;
+  if (top?.length) {
+    const owners = await soft("Solana holder owners", accountOwners(top.map((h) => h.address)));
+    const poolAddrs = new Set(poolList.map((p) => p.address));
+    holders = top.map((h) => {
+      const o = owners?.get(h.address);
+      let kind = "wallet";
+      if (poolAddrs.has(h.address)) kind = "pool";
+      else if (o?.owner && o.owner !== SYSTEM_PROGRAM) kind = KNOWN_PROGRAMS[o.owner] ?? "program account";
+      else if (!o?.owner) kind = "unknown";
+      return { rank: h.rank, address: h.address, pct: h.pct, kind, label: h.label };
+    });
+  }
+
+  const clauses: Clause[] = [];
+  clauses.push(powerClause("mint", "Can more be minted?", facts, info?.mintAuthority));
+  clauses.push(powerClause("freeze", "Can my tokens be frozen?", facts, info?.freezeAuthority));
+
+  // Token-2022 powers.
+  if (facts) {
+    const extra = facts.powers.filter((p) => p.id !== "mint" && p.id !== "freeze");
+    const heavy = extra.filter((p) => p.severity !== "low");
+    const light = extra.filter((p) => p.severity === "low");
+    clauses.push({
+      id: "program",
+      title: "What else can the issuer do?",
+      status: heavy.length ? "read" : "clear",
+      finding:
+        facts.program === "spl-token"
+          ? "Classic SPL token. It has no Token-2022 extensions, so mint and freeze are the only issuer powers."
+          : heavy.length
+            ? heavy.map((p: Power) => `${p.label}. ${p.meaning}`).join(" ")
+            : `Token-2022 token with ${facts.extensions.length ? facts.extensions.join(", ") : "no extensions"}. None of them lets anyone touch holder balances or block transfers.`,
+      detail: [
+        ...heavy.filter((p) => p.holder || p.detail).map((p) => `${p.label}: ${[p.holder && `held by ${p.holder}`, p.detail].filter(Boolean).join(", ")}`),
+        ...light.map((p) => `${p.label}. ${p.meaning}`),
+      ],
+      source: S_RPC,
+    });
+  }
+
+  // Holder concentration.
+  if (info?.holders?.top10 != null) {
+    const h = info.holders;
+    const detail = [
+      `Holders: ${h.count?.toLocaleString("en-US") ?? "n/a"}. Top 10 hold ${h.top10!.toFixed(1)}%, ranks 11 to 20 ${h.p11to20?.toFixed(1) ?? "n/a"}%, ranks 21 to 40 ${h.p21to40?.toFixed(1) ?? "n/a"}%, everyone else ${h.rest?.toFixed(1) ?? "n/a"}%.`,
+    ];
+    let finding = `The 10 largest addresses hold ${h.top10!.toFixed(1)}% of supply. That count includes pools and exchange accounts.`;
+    if (holders) {
+      const wallets = holders.filter((x) => x.kind === "wallet").slice(0, 10);
+      const walletPct = wallets.reduce((s, x) => s + (x.pct ?? 0), 0);
+      const programPct = holders.filter((x) => x.kind !== "wallet" && x.kind !== "unknown").reduce((s, x) => s + (x.pct ?? 0), 0);
+      finding = `The 10 largest plain wallets hold ${walletPct.toFixed(1)}% of supply. Pools and other program accounts in the top 20 hold another ${programPct.toFixed(1)}%.`;
+      detail.push("Each top-20 address was classified by reading its owner program on Solana.");
+    }
+    clauses.push({
+      id: "holders",
+      title: "Who holds it?",
+      status: h.top10! > 50 ? "read" : "clear",
+      finding,
+      detail,
+      source: holders ? S_BOTH : S_CG,
+    });
+  } else {
+    clauses.push({
+      id: "holders",
+      title: "Who holds it?",
+      status: "unknown",
+      finding: info ? "CoinGecko has no holder distribution for this token yet." : "CoinGecko did not answer for holder data this time. Reload in a minute.",
+      source: S_CG,
+    });
+  }
+
+  // Developer wallet.
+  if (info?.developer) {
+    const live = devAmount !== null && facts ? (devAmount / Math.max(facts.supply, 1e-12)) * 100 : null;
+    clauses.push({
+      id: "developer",
+      title: "Does the creator still hold a bag?",
+      status: (live ?? info.developerPct ?? 0) > 5 ? "read" : "clear",
+      finding:
+        live !== null
+          ? `The creator wallet holds ${live < 0.01 && live > 0 ? "<0.01" : live.toFixed(2)}% of supply right now${info.developerPct != null ? ` (CoinGecko last saw ${info.developerPct.toFixed(2)}%)` : ""}.`
+          : `CoinGecko reports the creator wallet holds ${info.developerPct?.toFixed(2) ?? "an unknown share"}% of supply.`,
+      detail: [`Creator wallet: ${info.developer}`],
+      source: live !== null ? S_BOTH : S_CG,
+    });
+  }
+
+  // Exit depth.
+  if (poolList.length) {
+    const total = poolList.reduce((s, p) => s + p.reserveUsd, 0);
+    // fdv_usd describes a pool's base token, so only trust it from pools where this token is the base.
+    const fdv = poolList.find((p) => p.baseMint === mint)?.fdvUsd ?? null;
+    const slips = [100, 1000, 10000].map((s) => ({ s, loss: sellSlippage(deepest!.reserveUsd, s) * 100 }));
+    const liqToFdv = fdv ? (total / fdv) * 100 : null;
+    clauses.push({
+      id: "depth",
+      title: "How much can actually be sold?",
+      status: slips[1].loss > 10 ? "read" : "clear",
+      finding: `${usd(total)} of liquidity across ${poolList.length} pool${poolList.length > 1 ? "s" : ""}${liqToFdv !== null ? `, ${liqToFdv < 0.1 ? "<0.1" : liqToFdv.toFixed(1)}% of the ${usd(fdv)} fully diluted value` : ""}. A $1,000 sell into the deepest pool would lose about ${lossText(slips[1].loss)} to price impact.`,
+      detail: [
+        `Estimated price impact in the deepest pool (${deepest!.name}): ${slips.map((x) => `${usd(x.s)} sell ${lossText(x.loss)}`).join(", ")}. Constant-product estimate, fees excluded; concentrated pools can differ.`,
+        ...(deepest!.lockedLiquidityPct != null ? [`CoinGecko reports ${deepest!.lockedLiquidityPct.toFixed(0)}% of this pool's liquidity is locked.`] : []),
+      ],
+      source: S_CG,
+    });
+    const p24 = poolList.reduce((s, p) => s + p.volH24, 0);
+    const buyers = poolList.reduce((s, p) => s + p.buyersH24, 0);
+    const sellers = poolList.reduce((s, p) => s + p.sellersH24, 0);
+    clauses.push({
+      id: "activity",
+      title: "Is anyone trading it?",
+      status: p24 < 1000 ? "read" : "clear",
+      finding: `${usd(p24)} traded in the last 24 hours by ${buyers.toLocaleString("en-US")} buyers and ${sellers.toLocaleString("en-US")} sellers${total > 0 ? `, ${(p24 / total).toFixed(1)} times the pool depth` : ""}.`,
+      detail: deepest!.launchpad && !deepest!.launchpad.completed && deepest!.launchpad.graduationPct != null
+        ? [`Still on a launchpad bonding curve, ${deepest!.launchpad.graduationPct.toFixed(0)}% of the way to graduating to an open pool.`]
+        : [],
+      source: S_CG,
+    });
+  }
+
+  if (info?.gtScore != null) {
+    const d = info.gtScoreDetails ?? {};
+    clauses.push({
+      id: "gtscore",
+      title: "What does CoinGecko's own score say?",
+      status: info.gtScore < 50 ? "read" : "clear",
+      finding: `GeckoTerminal score ${info.gtScore.toFixed(0)} out of 100.`,
+      detail: [Object.entries(d).map(([k, v]) => `${k} ${Number(v).toFixed(0)}`).join(", ")],
+      source: S_CG,
+    });
+  }
+
+  return {
+    mint,
+    generatedAt: new Date().toISOString(),
+    cgMode: cgMode(),
+    info,
+    pools: poolList,
+    facts,
+    ohlcv: (ohlcvRaw ?? []).map((x) => ({ t: x.t, c: x.c, v: x.v })),
+    ohlcvPool: deepest,
+    holders,
+    devLive: info?.developer && devAmount !== null ? { owner: info.developer, amount: devAmount, pct: facts ? (devAmount / Math.max(facts.supply, 1e-12)) * 100 : null } : null,
+    clauses,
+    errors,
+  };
+}
