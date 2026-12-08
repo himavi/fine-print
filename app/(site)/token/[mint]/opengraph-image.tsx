@@ -44,10 +44,10 @@ function frame(children: React.ReactNode, footer: string) {
   );
 }
 
-function Row({ h }: { h: Highlight }) {
+function Row({ h, font }: { h: Highlight; font: number }) {
   const c = h.tone === "read" ? STAMP : CLEAR;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 26, padding: "16px 0", borderBottom: "1px solid #b9c1dc" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 26, padding: `${font > 34 ? 16 : 12}px 0`, borderBottom: "1px solid #b9c1dc" }}>
       <div
         style={{
           display: "flex",
@@ -65,7 +65,7 @@ function Row({ h }: { h: Highlight }) {
       >
         {h.tone === "read" ? "Read this" : "Clear"}
       </div>
-      <div style={{ display: "flex", fontSize: 36, lineHeight: 1.2, fontWeight: 600 }}>{h.text}</div>
+      <div style={{ display: "flex", fontSize: font, lineHeight: 1.2, fontWeight: 600 }}>{h.text}</div>
     </div>
   );
 }
@@ -108,21 +108,24 @@ export default async function Image({ params }: { params: Promise<{ mint: string
   if (!r || !lines.length) return fallback(mint);
 
   const symbol = shareSymbol(r);
-  const name = rendered(r.info?.name);
+  const fullName = rendered(r.info?.name);
+  const name = fullName.length > 30 ? `${fullName.slice(0, 28).trimEnd()}…` : fullName;
+  // Lines that wrap to two rows (about 55 characters at 36px): shrink the type when two or more do, so three rows fit.
+  const font = lines.filter((h) => h.text.length > 55).length >= 2 ? 32 : 36;
   const flagged = r.clauses.filter((c) => c.status === "read").length;
   return new ImageResponse(
     frame(
       <div style={{ display: "flex", flexDirection: "column", marginTop: 30 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 22 }}>
-          <div style={{ display: "flex", fontSize: 76, fontWeight: 800, letterSpacing: "-0.02em" }}>{symbol.slice(0, 18)}</div>
-          {name && name !== symbol && <div style={{ display: "flex", fontSize: 32, color: INK2 }}>{name.slice(0, 40)}</div>}
-          <div style={{ display: "flex", fontSize: 28, color: flagged ? STAMP : CLEAR, marginLeft: "auto", fontWeight: 700 }}>
+          <div style={{ display: "flex", flexShrink: 0, fontSize: 76, fontWeight: 800, letterSpacing: "-0.02em" }}>{symbol.slice(0, 14)}</div>
+          {name && name !== symbol && symbol.length + name.length <= 34 && <div style={{ display: "flex", fontSize: 32, color: INK2, whiteSpace: "nowrap" }}>{name}</div>}
+          <div style={{ display: "flex", flexShrink: 0, whiteSpace: "nowrap", fontSize: 28, color: flagged ? STAMP : CLEAR, marginLeft: "auto", fontWeight: 700 }}>
             {flagged ? `${flagged} clause${flagged > 1 ? "s" : ""} to read` : "No clauses flagged"}
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 18, borderTop: `3px solid ${INK}` }}>
           {lines.map((h, i) => (
-            <Row key={i} h={h} />
+            <Row key={i} h={h} font={font} />
           ))}
         </div>
       </div>,

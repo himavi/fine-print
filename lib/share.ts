@@ -62,7 +62,9 @@ export function highlights(r: Report, max = 3): Highlight[] {
   if (r.facts) {
     const ids = new Set(r.facts.powers.filter((p) => p.severity !== "low").map((p) => p.id));
     const verbs = POWER_VERBS.filter(([id]) => ids.has(id)).map(([, v]) => v);
-    if (verbs.length) {
+    if (ids.size && !verbs.length) {
+      // A power the card has no short phrase for (such as non-transferable): say nothing rather than "Clear".
+    } else if (verbs.length) {
       const shown = verbs.slice(0, 4);
       const text = verbs.length > shown.length ? `${shown.join(", ")} and more` : list(shown);
       read.push({ score: 95, text: `The issuer can still ${text}` });
@@ -89,9 +91,9 @@ export function highlights(r: Report, max = 3): Highlight[] {
   if (info?.holders?.top10 != null && !devShown) {
     const wallets = r.holders ? r.holders.filter((x) => WALLET_KINDS.has(x.kind)).slice(0, 10).reduce((s, x) => s + (x.pct ?? 0), 0) : null;
     if (wallets !== null && wallets > 50) read.push({ score: 60, text: `The 10 largest wallets hold ${pct0(wallets)} of supply` });
-    // The page flags concentration on the top 10 addresses, pools and exchange accounts included.
+    // The page flags concentration on the top 10 addresses, pools, vaults and exchange accounts included.
     else if (info.holders.top10 > 50)
-      read.push({ score: 50, text: `The 10 largest addresses, pools included, hold ${pct0(info.holders.top10)} of supply` });
+      read.push({ score: 50, text: `The 10 largest addresses, pools and vaults included, hold ${pct0(info.holders.top10)} of supply` });
   }
 
   if (info?.gtScore != null) {
