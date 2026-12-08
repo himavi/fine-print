@@ -42,7 +42,7 @@ wallet with a Token-2022 permanent delegate. Those powers live in the mint accou
 every token it looks at and puts them next to CoinGecko's market, pool and holder data, so a reader can see in one place what
 a token's code allows and what its market can absorb.
 
-It has four parts:
+It has five parts:
 
 1. **Census** (home page). A dated sample of actively traded long-tail Solana tokens: the busiest pools on 12 venues by 24h
    volume, deduplicated, with SOL, stablecoins, liquid-staked SOL, wrapped majors and anything with FDV of $1B or more taken
@@ -65,6 +65,10 @@ It has four parts:
 4. **Wallet check** (`/wallet`) and **embeds**. Connect Phantom, Solflare or Backpack (read-only, nothing is signed) or paste
    any address to see which of your tokens give an issuer a power over you. Any token report can be embedded in a newsletter
    or blog as a live card (`/embed/<mint>`) or fetched as JSON (`/api/report/<mint>`).
+5. **Sharing.** Every token report has its own link-preview card: post a `/token/<mint>` link on X, Slack or Telegram and the
+   preview shows the token's symbol and its two or three most striking clauses with live numbers (for example the volume it
+   traded through a pool holding under a dollar, or that the issuer can still mint and freeze). Token pages and the census's
+   widest-gap box have "Share on X" (a plain prefilled post link, no scripts or trackers) and "Copy link".
 
 Fine Print describes what a token's code and market allow. It does not rate tokens as good or bad and it is not trading or
 investment advice.
@@ -209,6 +213,7 @@ app/api/*                     report JSON, cohort re-check, wallet check
 lib/cg.ts                     CoinGecko onchain client (pro / demo / keyless)
 lib/solana.ts                 Solana JSON-RPC, mint and Token-2022 decoding
 lib/report.ts                 token clauses
+lib/share.ts                  share lines for preview cards and posts
 lib/census.ts, lib/cohort.ts  census aggregation, live cohort re-check
 scripts/snapshot.ts           census snapshot
 scripts/check.ts              smoke test
