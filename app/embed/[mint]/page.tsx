@@ -1,6 +1,6 @@
 import { buildReport } from "@/lib/report";
 import { isAddress } from "@/lib/solana";
-import { short, usd } from "@/lib/format";
+import { rendered, short, sym, usd, utc } from "@/lib/format";
 
 const CG = "https://www.coingecko.com/en/api?utm_source=fine-print&utm_medium=referral";
 const STAMP = { clear: "Clear", read: "Read this", unknown: "Unknown" } as const;
@@ -17,7 +17,7 @@ export default async function Embed({ params }: { params: Promise<{ mint: string
     <div className="embed-card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <strong style={{ fontSize: 18 }}>
-          {r.info?.symbol || short(mint)} <span className="muted small" style={{ fontWeight: 400 }}>{r.info?.name}</span>
+          {sym(r.info?.symbol, short(mint))} <span className="muted small" style={{ fontWeight: 400 }}>{rendered(r.info?.name)}</span>
         </strong>
         <span className="small muted">{usd(total)} liquidity</span>
       </div>
@@ -39,7 +39,7 @@ export default async function Embed({ params }: { params: Promise<{ mint: string
         <a href={`/token/${mint}`} target="_blank" rel="noreferrer">
           Read the full fine print
         </a>
-        . Data: <a href={CG} target="_blank" rel="noreferrer">Powered by CoinGecko API</a> and Solana RPC. Not investment advice.
+        . Data: <a href={CG} target="_blank" rel="noreferrer">Powered by CoinGecko API</a> and Solana RPC, read {utc(r.generatedAt)}. Not investment advice.
       </p>
     </div>
   );

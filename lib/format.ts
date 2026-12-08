@@ -5,8 +5,10 @@ export function usd(n: number | null | undefined, opts: { precise?: boolean } = 
   if (a >= 1e6) return `$${(n / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M`;
   if (a >= 1e4) return `$${(n / 1e3).toFixed(0)}k`;
   if (a >= 1e3) return `$${(n / 1e3).toFixed(1)}k`;
-  if (a >= 1 || !opts.precise) return `$${n.toFixed(a >= 100 ? 0 : 2)}`;
   if (a === 0) return "$0";
+  // Sub-cent amounts (dust pools) would otherwise round to a misleading "$0.00".
+  if (a < 0.01 && !opts.precise) return n < 0 ? "-<$0.01" : "<$0.01";
+  if (a >= 1 || !opts.precise) return `$${n.toFixed(a >= 100 ? 0 : 2)}`;
   // Tiny prices: keep 3 significant digits.
   return `$${n.toPrecision(3)}`;
 }
@@ -75,4 +77,32 @@ export const DEX_NAMES: Record<string, string> = {
   stonkfun: "Stonk.fun",
 };
 
-export const dexName = (id: string) => DEX_NAMES[id] ?? id.replace(/-/g, " ");
+export const dexName = (id: string) => DEX_NAMES[id] ?? id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+// Bidirectional control characters (embeddings, overrides, isolates, LRM/RLM, ALM). Some tokens hide a right-to-left
+// override in their ticker so that wallets display, say, "TEN" as "NET". Never render them raw: on a page they also
+// flip the text that follows them.
+const BIDI_RE = "[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]";
+
+export const hasBidi = (s: string | null | undefined) => !!s && new RegExp(BIDI_RE).test(s);
+
+/** The characters as stored, with bidi controls removed (what a search or an exchange listing matches on). */
+export const plain = (s: string | null | undefined) => (s ?? "").replace(new RegExp(BIDI_RE, "g"), "");
+
+/** How a wallet renders a name that starts with a right-to-left override or embedding (for Latin text: reversed). */
+export function rendered(s: string | null | undefined) {
+  const v = s ?? "";
+  if (!/[\u202E\u202B]/.test(v)) return plain(v);
+  return [...plain(v)].reverse().join("");
+}
+
+/** Safe label for a ticker or name: how wallets show it, plus the stored characters when a bidi override hides them. */
+export function sym(s: string | null | undefined, fallback = "") {
+  const p = plain(s);
+  if (!p) return fallback;
+  const r = rendered(s);
+  return r !== p ? `${r} (stored as ${p})` : p;
+}
+
+/** A pool name such as "TEN / SOL" with each side rendered on its own, so an override in one ticker cannot flip the pair. */
+export const poolName = (s: string | null | undefined) => (s ?? "").split(" / ").map(rendered).join(" / ");

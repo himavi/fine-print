@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sym } from "@/lib/format";
 
 type Row = {
   mint: string;
@@ -111,7 +112,14 @@ export function WalletCheck() {
         </p>
       )}
 
-      {data && "rows" in data && (
+      {data && "rows" in data && rows.length === 0 && (
+        <p className="note" role="status" style={{ marginTop: 16 }}>
+          This address holds no SPL or Token-2022 tokens right now, so there is nothing to read. Read from Solana at{" "}
+          {data.checkedAt.slice(11, 16)} UTC.
+        </p>
+      )}
+
+      {data && "rows" in data && rows.length > 0 && (
         <section className="block" style={{ marginTop: 32 }} aria-live="polite">
           <header>
             <h2>
@@ -143,7 +151,7 @@ export function WalletCheck() {
                 {rows.map((r) => (
                   <tr key={r.mint}>
                     <td>
-                      <a href={`/token/${r.mint}`}>{r.symbol || r.mint.slice(0, 6) + "…"}</a>
+                      <a href={`/token/${r.mint}`}>{sym(r.symbol, r.mint.slice(0, 6) + "…")}</a>
                       {r.tracked === false && <span className="muted small"> not on CoinGecko</span>}
                     </td>
                     <td className="n">{money(r.valueUsd)}</td>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { dexName, sym, usd } from "@/lib/format";
 
 type Check = {
   takenAt: string;
@@ -17,28 +18,11 @@ type Check = {
 };
 type Resp = { checkedAt: string; cohorts: ({ ok: true; check: Check } | { ok: false; takenAt: string; error: string })[] };
 
-const DEX: Record<string, string> = {
-  "pump-fun": "Pump.fun",
-  pumpswap: "PumpSwap",
-  "meteora-dbc": "Meteora DBC",
-  "meteora-damm-v2": "Meteora DAMM v2",
-  "bags-fm": "Bags",
-  stonkfun: "Stonk.fun",
-  raydium: "Raydium",
-  "raydium-launchlab": "LaunchLab",
-  "letsbonk-fun": "LetsBonk",
-};
 
 function age(h: number) {
   if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`;
   if (h < 48) return `${Math.round(h)} h`;
   return `${(h / 24).toFixed(1)} days`;
-}
-function money(n: number) {
-  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}k`;
-  return `$${n.toFixed(0)}`;
 }
 function utc(iso: string) {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
@@ -57,7 +41,7 @@ export function CohortLive({ baselines }: { baselines: { takenAt: string; n: num
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setData(await r.json());
     } catch (e) {
-      setErr(`The live re-check did not finish (${(e as Error).message}). CoinGecko's keyless API allows only a few calls a minute; try again shortly.`);
+      setErr(`The live re-check did not finish (${(e as Error).message}). CoinGecko may be rate-limiting; try again in a minute.`);
     } finally {
       setBusy(false);
     }
@@ -115,7 +99,7 @@ export function CohortLive({ baselines }: { baselines: { takenAt: string; n: num
                     <td className="small muted">
                       {b?.windowFrom ? `${b.windowFrom.slice(11, 16)} to ${b.windowTo?.slice(11, 16)} UTC` : ""}
                       <br />
-                      {k.byDex.map((d) => `${DEX[d.dex] ?? d.dex} ${d.n}`).join(", ")}
+                      {k.byDex.map((d) => `${dexName(d.dex)} ${d.n}`).join(", ")}
                     </td>
                     <td className="n">{k.n}</td>
                     <td className="n">{age(k.ageHours)}</td>
@@ -132,7 +116,7 @@ export function CohortLive({ baselines }: { baselines: { takenAt: string; n: num
                         ? k.best.map((t, j) => (
                             <span key={t.mint}>
                               {j > 0 && ", "}
-                              <a href={`/token/${t.mint}`}>{t.symbol || t.mint.slice(0, 6)}</a> {money(t.reserveUsd)}
+                              <a href={`/token/${t.mint}`}>{sym(t.symbol, t.mint.slice(0, 6))}</a> {usd(t.reserveUsd)}
                             </span>
                           ))
                         : "none"}
