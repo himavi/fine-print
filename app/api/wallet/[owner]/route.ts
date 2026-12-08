@@ -18,7 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ owner: 
   let pricingError: string | null = null;
   const [facts, prices] = await Promise.all([
     mintFacts(mints).catch(() => new Map()),
-    tokensMulti(mints, 600).catch((e: Error) => {
+    tokensMulti(mints, 600, true).catch((e: Error) => {
       pricingError = e.message;
       return [] as TokenLite[];
     }),
@@ -36,7 +36,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ owner: 
       image: p?.image ?? null,
       priceUsd: p?.priceUsd ?? null,
       valueUsd: p?.priceUsd != null ? p.priceUsd * h.amount : null,
-      liquidityUsd: p?.totalReserveUsd ?? null,
+      liquidityUsd: p?.topPool?.reserveUsd ?? null,
       tracked: pricingError ? null : !!p,
       powers: powers.map((x: { id: string; label: string; severity: string }) => ({ id: x.id, label: x.label, severity: x.severity })),
     };

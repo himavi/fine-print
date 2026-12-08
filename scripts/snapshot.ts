@@ -216,14 +216,16 @@ async function active(infoLimit: number) {
   };
 }
 
-/** Adds token-level liquidity and volume across all pools (the census sample only sees one pool per token). */
+/** Adds each token's most liquid pool and its 24h volume across all pools (the census sample only sees one pool per token). */
 async function addTotals(rows: ActiveRow[]) {
-  const totals = await tokensMulti(rows.map((r) => r.mint), 0);
+  const totals = await tokensMulti(rows.map((r) => r.mint), 0, true);
   const by = new Map(totals.map((t) => [t.mint, t]));
   for (const r of rows) {
     const t = by.get(r.mint);
     r.totalReserveUsd = t?.totalReserveUsd ?? null;
     r.tokenVolH24 = t?.volH24 ?? null;
+    r.deepestPool = t?.topPool?.address ?? null;
+    r.deepestReserveUsd = t?.topPool?.reserveUsd ?? null;
   }
   log(`token totals for ${by.size} of ${rows.length} tokens`);
   return new Date().toISOString();

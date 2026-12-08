@@ -2,7 +2,7 @@ import type { ActiveRow } from "@/lib/snapshot-types";
 import { holderPowers, liq, vol24, POWER_LABELS } from "@/lib/census";
 import { dexName, usd } from "@/lib/format";
 
-// One row per venue, every sampled token placed by its liquidity across all pools (log scale).
+// One row per venue, every sampled token placed by the liquidity of its most liquid pool (log scale).
 // Filled stamp-red dots keep at least one power over holders; hollow dots keep none.
 
 const W = 1000;
@@ -95,7 +95,7 @@ export function StripChart({ rows }: { rows: ActiveRow[] }) {
           <span className="dot-key" style={{ border: "1.3px solid var(--ink)", background: "var(--sheet)" }} />
           No power over holders ({rows.length - withPowers})
         </span>
-        <span>Position: the token&apos;s liquidity across all its pools; row: the venue it was sampled from. Hover a dot for details, click to read its fine print.</span>
+        <span>Position: liquidity of the token&apos;s most liquid pool; row: the venue it was sampled from. Hover a dot for details, click to read its fine print.</span>
       </figcaption>
     </figure>
   );

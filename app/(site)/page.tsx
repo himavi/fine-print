@@ -34,7 +34,7 @@ export default function Home() {
               <header>
                 <h2 id="thin-h">Volume without depth</h2>
                 <p>
-                  Tokens that traded at least 50 times their total liquidity in the 24 hours before the snapshot. {c.clones.length} tickers
+                  Tokens whose 24h volume before the snapshot was at least 50 times the liquidity of their most liquid pool. {c.clones.length} tickers
                   in the sample belong to more than one mint, so the mint address is the only reliable name.
                 </p>
               </header>
@@ -120,14 +120,14 @@ export default function Home() {
                 </div>
               </div>
               <div className="field">
-                <span className="cap">Everything else that keeps one</span>
+                <span className="cap">Other tokens that keep one</span>
                 <span className="figure">{share(c.nonRwa.withPowers, c.nonRwa.n)}</span>
                 <div className="small muted">
-                  {c.nonRwa.withPowers} of {c.nonRwa.n}; {c.nonRwa.mintOrFreeze} can mint or freeze
+                  {c.nonRwa.withPowers} of {c.nonRwa.n} with CoinGecko category data; {c.nonRwa.mintOrFreeze} can mint or freeze
                 </div>
               </div>
               <div className="field">
-                <span className="cap">Median loss on a $1,000 sell, at least</span>
+                <span className="cap">Median loss on a $1,000 sell</span>
                 <span className="figure">{c.medianSlip1k !== null ? `${c.medianSlip1k.toFixed(1)}%` : "n/a"}</span>
                 <div className="small muted">{c.slip1kOver10} tokens lose more than 10%</div>
               </div>
@@ -156,7 +156,7 @@ export default function Home() {
           <section className="block" aria-labelledby="venue-h">
             <header>
               <h2 id="venue-h">By venue</h2>
-              <p>Each token counted once, under the venue of its deepest sampled pool. Liquidity and sell loss use the token&apos;s liquidity across all its pools.</p>
+              <p>Each token counted once, under the venue it was sampled from. Liquidity and sell loss use the token&apos;s most liquid pool.</p>
             </header>
             <div className="table-wrap">
               <table>

@@ -135,7 +135,7 @@ export function WalletCheck() {
                 <tr>
                   <th>Token</th>
                   <th className="n">Value</th>
-                  <th className="n">Liquidity</th>
+                  <th className="n">Top pool liquidity</th>
                   <th>Powers the issuer keeps</th>
                 </tr>
               </thead>

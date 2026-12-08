@@ -8,7 +8,7 @@ const serif = Newsreader({ subsets: ["latin"], variable: "--font-serif", style: 
 export const metadata: Metadata = {
   title: "Fine Print: the Solana long tail, read clause by clause",
   description:
-    "Who can still mint, freeze, pause or move holders' tokens across the Solana long tail, and how deep the exits really are. CoinGecko onchain data checked against the Solana chain.",
+    "A live census of the Solana long tail: volume that dwarfs liquidity, cloned tickers, who can still mint, freeze, pause or move holders' tokens, and which launches survive. CoinGecko onchain data checked against the Solana chain.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

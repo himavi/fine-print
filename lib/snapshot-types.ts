@@ -40,9 +40,11 @@ export type ActiveRow = {
   devPct: number | null;
   cgMintAuthority: string | null; // CoinGecko's own yes/no reading, kept to compare with the chain
   cgFreezeAuthority: string | null;
-  // Token-level totals across every pool CoinGecko tracks (from /tokens/multi), read at active.totalsAt.
-  totalReserveUsd?: number | null;
-  tokenVolH24?: number | null;
+  // From /tokens/multi?include=top_pools, read at active.totalsAt:
+  totalReserveUsd?: number | null; // the token's own side only, summed across its pools (CoinGecko definition)
+  tokenVolH24?: number | null; // 24h volume across all the token's pools
+  deepestPool?: string | null; // the token's most liquid pool
+  deepestReserveUsd?: number | null; // that pool's reserve, both sides, same field as the token page uses
 };
 
 export type Snapshot = {

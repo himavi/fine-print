@@ -142,8 +142,8 @@ export function CohortLive({ baselines }: { baselines: { takenAt: string; n: num
             </tbody>
           </table>
           <p className="source">
-            Alive means at least $1,000 of liquidity and $1,000 of 24h volume across all of the token&apos;s pools at the moment of the
-            re-check ({utc(data.checkedAt)}). Graduated means the launchpad bonding curve completed and the token moved to an open pool.
+            Alive means at least $1,000 of liquidity in the token&apos;s most liquid pool and $1,000 of 24h volume across its pools at
+            the moment of the re-check ({utc(data.checkedAt)}). Largest survivors are ranked by that pool&apos;s liquidity. Graduated means the launchpad bonding curve completed and the token moved to an open pool.
             Re-checked live with CoinGecko API{" "}
             <code>/onchain/networks/solana/tokens/multi</code>, cached for an hour.
           </p>

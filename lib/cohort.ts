@@ -2,8 +2,8 @@
 import { tokensMulti, type TokenLite } from "./cg.ts";
 import type { Snapshot } from "./snapshot-types.ts";
 
-export const ALIVE_LIQ = 1000; // USD of liquidity across all pools
-export const ALIVE_VOL = 1000; // USD of 24h volume across all pools
+export const ALIVE_LIQ = 1000; // USD of liquidity in the token's most liquid pool (both sides)
+export const ALIVE_VOL = 1000; // USD of 24h volume across all the token's pools
 
 export type CohortCheck = {
   takenAt: string;
@@ -23,9 +23,10 @@ export async function checkCohort(s: Snapshot): Promise<CohortCheck | null> {
   const rows = s.launches?.rows ?? [];
   if (!rows.length) return null;
   const mints = [...new Set(rows.map((r) => r.mint))];
-  const now: TokenLite[] = await tokensMulti(mints, 3600);
+  const now: TokenLite[] = await tokensMulti(mints, 3600, true);
   const by = new Map(now.map((t) => [t.mint, t]));
-  const isAlive = (t?: TokenLite) => !!t && (t.totalReserveUsd ?? 0) >= ALIVE_LIQ && (t.volH24 ?? 0) >= ALIVE_VOL;
+  const depth = (t?: TokenLite) => t?.topPool?.reserveUsd ?? 0;
+  const isAlive = (t?: TokenLite) => !!t && depth(t) >= ALIVE_LIQ && (t.volH24 ?? 0) >= ALIVE_VOL;
   const dexes = new Map<string, { n: number; alive: number; graduated: number }>();
   const seen = new Set<string>();
   for (const r of rows) {
@@ -47,14 +48,14 @@ export async function checkCohort(s: Snapshot): Promise<CohortCheck | null> {
     n: mints.length,
     listed: now.length,
     alive: now.filter(isAlive).length,
-    liquidOnly: now.filter((t) => (t.totalReserveUsd ?? 0) >= ALIVE_LIQ && (t.volH24 ?? 0) < ALIVE_VOL).length,
+    liquidOnly: now.filter((t) => depth(t) >= ALIVE_LIQ && (t.volH24 ?? 0) < ALIVE_VOL).length,
     graduated: now.filter((t) => t.launchpad?.completed).length,
     gradKnown: now.filter((t) => t.launchpad).length,
     byDex: [...dexes.entries()].map(([dex, v]) => ({ dex, ...v })).sort((a, b) => b.n - a.n),
     best: now
       .filter(isAlive)
-      .sort((a, b) => (b.totalReserveUsd ?? 0) - (a.totalReserveUsd ?? 0))
+      .sort((a, b) => depth(b) - depth(a))
       .slice(0, 5)
-      .map((t) => ({ mint: t.mint, symbol: t.symbol || symbolOf.get(t.mint) || "", reserveUsd: t.totalReserveUsd ?? 0, volH24: t.volH24 ?? 0 })),
+      .map((t) => ({ mint: t.mint, symbol: t.symbol || symbolOf.get(t.mint) || "", reserveUsd: depth(t), volH24: t.volH24 ?? 0 })),
   };
 }

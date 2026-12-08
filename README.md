@@ -1,8 +1,8 @@
 # Fine Print
 
-**The Solana long tail, read clause by clause.** Who can still mint, freeze, pause or move holders' tokens, who holds them,
-how deep the exit really is, and how many new launches are still alive a week later. CoinGecko onchain data, checked
-against the Solana chain.
+**The Solana long tail, read clause by clause.** Which busy long-tail tokens trade far more than their pools could ever
+absorb, who can still mint, freeze, pause or move holders' tokens, who holds them, and how many new launches are still alive
+days later. CoinGecko onchain data, checked against the Solana chain.
 
 - Live app: `<add the Vercel URL after deploy>`
 - Demo video (3 min): `<add the YouTube or Loom link>`
@@ -20,9 +20,11 @@ It has four parts:
 
 1. **Census** (home page). A dated sample of actively traded long-tail Solana tokens: the busiest pools on 12 venues by 24h
    volume, deduplicated, with SOL, stablecoins, liquid-staked SOL, wrapped majors and anything with FDV of $1B or more taken
-   out. Each token is placed on a log chart by pool depth and stamped red if anyone keeps a power over holders. Below it:
-   how often each power appears, the split between tokenized stocks (which keep powers by design) and everything else,
-   holder concentration, exit depth, venues, and a short reading written by the census code from the numbers.
+   out. Each token is placed on a log chart by the liquidity of its most liquid pool and stamped red if anyone keeps a power
+   over holders. Below it: tokens whose volume dwarfs their liquidity (with holders, creator share and ticker clones), how
+   often each power appears, tokenized stocks (which keep powers by design) against the rest, holder concentration, exit
+   depth, venues, and a short reading written by the census code from the numbers, including template-like groups of tokens
+   with matching numbers.
 2. **Launch cohorts.** Batches of brand-new Solana pools captured the moment they appeared and committed to the repo. The page
    re-checks every token in each batch against CoinGecko when it loads: still alive (at least $1,000 liquidity and $1,000 24h
    volume), liquid but quiet, graduated from its launchpad. Cohorts get older every day, so the survival numbers are
@@ -41,18 +43,20 @@ investment advice.
 
 ## What the first snapshot found (8 Dec 2026, 00:40 UTC)
 
-From the committed snapshot `data/snapshots/2026-12-08T00-40-13Z.json` (195 tokens, keyless run). Later snapshots replace
-these numbers on the site.
+From the committed snapshot `data/snapshots/2026-12-08T00-40-13Z.json` (195 tokens, keyless run; each token's most liquid
+pool and 24h volume re-read at 00:56 UTC). Later snapshots replace these numbers on the site.
 
-- **Volume without depth.** 61 of 195 busy long-tail tokens reported $424M of 24h volume while trading at least 50 times
-  their total liquidity. All 20 of PumpSwap's busiest tokens by volume traded at least 50 times their liquidity, and 18 of them had under $1 of it; the top one, a token named
-  QRL, showed $32M of volume, $5.71 of liquidity, 28 holders and its creator holding 83% of supply.
+- **Volume without depth.** 50 of 195 busy long-tail tokens traded more than 50 times the liquidity of their most liquid pool
+  in 24 hours, $414M of reported volume in all. All 20 of PumpSwap's busiest tokens by volume did. One of them, a token
+  named QRL (Quantum Resistant Ledger), showed $32M of volume on a pool holding $5.71, with 28 holders and its creator
+  wallet holding 83% of supply; its token page at 00:51 UTC showed 2,029 buyers against 20 sellers.
 - **Tickers are not identities.** 18 tickers belonged to more than one mint in the sample, led by six different QRL tokens.
-- **Templates.** All 20 of FluxBeam's busiest tokens had near-identical liquidity ($24k to $25k) and daily volume (about
-  $5.6k), under names like ADA, MONERO and BCH.
-- **Powers.** 16 tokens still let one address mint, freeze, pause, tax or move holders' tokens; every tokenized stock in the
-  sample does by design, against 6.3% of everything else.
-- **Depth.** Even if all of a token's liquidity sat in one pool, a $1,000 sell in the median token would lose at least 45%.
+- **Templates.** All 20 of FluxBeam's busiest tokens had near-identical pool liquidity and about $5.6k of daily volume each,
+  under names like ADA, MONERO and BCH.
+- **Powers.** 16 tokens still let one address mint, freeze, pause, tax or move holders' tokens. All 4 tokenized stocks
+  (by CoinGecko category) do by design, against 8.8% of the other 136 tokens with category data.
+- **Depth.** In the median token's most liquid pool, a $1,000 sell would lose about 38% to price impact
+  (constant-product estimate).
 
 ## Screenshots
 
@@ -76,7 +80,7 @@ or CoinGecko's keyless onchain API (`api.geckoterminal.com/api/v2`, same paths a
 | `/networks/solana/dexes/{dex}/pools?sort=h24_volume_usd_desc` | Census sample: the busiest pools on 12 Solana venues |
 | `/networks/solana/new_pools` | Launch cohorts: the newest Solana pools at snapshot time |
 | `/networks/solana/tokens/{mint}/info` | Holder count and distribution, CoinGecko's mint/freeze flags, GT score, creator wallet and holding, categories (to separate tokenized stocks) |
-| `/networks/solana/tokens/multi/{mints}` | Live cohort re-check (total liquidity, 24h volume, launchpad graduation) and wallet pricing |
+| `/networks/solana/tokens/multi/{mints}?include=top_pools` | Each census token's most liquid pool and 24h volume across pools; live cohort re-check (liquidity, volume, launchpad graduation); wallet pricing |
 | `/networks/solana/tokens/{mint}/pools` | Token report: every pool, liquidity, volume, buyers and sellers, locked liquidity, launchpad progress, exit-depth estimate |
 | `/networks/solana/pools/{pool}/ohlcv/hour` | 7-day hourly chart of the deepest pool, priced in the queried token |
 | `/networks/solana/tokens/{mint}/top_holders` | Analyst plan: top 20 holders, then classified on chain into wallets and program accounts |
@@ -103,7 +107,8 @@ Solana onchain data is the other half of every page, read directly from mainnet 
 
 ## Run it locally
 
-Requirements: Node.js 22 or newer (scripts use Node's built-in TypeScript support; Node 24 recommended).
+Requirements: Node.js 24 or newer (the scripts run TypeScript directly with Node's built-in type stripping and use
+`--env-file-if-exists`).
 
 ```bash
 git clone https://github.com/himavi/fine-print.git

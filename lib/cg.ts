@@ -71,7 +71,7 @@ export async function cg<T = any>(
     } catch (e) {
       // Timeout or network error: retry like a 5xx.
       if (attempt < retries) {
-        if (pacing.verbose) console.error(`  retry ${attempt + 1} after network error on ${path}: ${(e as Error).message}`);
+        if (pacing.verbose) console.error(`  retry ${attempt + 1} after network error on ${path.slice(0, 100)}: ${(e as Error).message}`);
         await sleep(wait);
         continue;
       }
@@ -79,7 +79,7 @@ export async function cg<T = any>(
     }
     if (res.ok) return (await res.json()) as T;
     if ((res.status === 429 || res.status >= 500) && attempt < retries) {
-      if (pacing.verbose) console.error(`  retry ${attempt + 1} after ${res.status} on ${path}`);
+      if (pacing.verbose) console.error(`  retry ${attempt + 1} after ${res.status} on ${path.slice(0, 100)}`);
       await sleep(Math.min(wait * (attempt + 1), 60_000));
       continue;
     }
@@ -243,15 +243,20 @@ export type TokenLite = {
   totalReserveUsd: number | null;
   volH24: number | null;
   launchpad: { graduationPct: number | null; completed: boolean } | null;
+  // The token's most liquid pool, with that pool's reserve (both sides), when include=top_pools was requested.
+  topPool: { address: string; reserveUsd: number } | null;
 };
 
-export async function tokensMulti(mints: string[], revalidate = 600): Promise<TokenLite[]> {
+export async function tokensMulti(mints: string[], revalidate = 600, withTopPool = false): Promise<TokenLite[]> {
   const out: TokenLite[] = [];
   for (let i = 0; i < mints.length; i += 30) {
     const chunk = mints.slice(i, i + 30);
-    const j = await cg(`/networks/solana/tokens/multi/${chunk.join(",")}`, { revalidate });
+    const j = await cg(`/networks/solana/tokens/multi/${chunk.join(",")}${withTopPool ? "?include=top_pools" : ""}`, { revalidate });
+    const poolReserve = new Map<string, number>();
+    for (const p of j.included ?? []) if (p.type === "pool") poolReserve.set(p.id, num(p.attributes?.reserve_in_usd) ?? 0);
     for (const d of j.data ?? []) {
       const a = d.attributes ?? {};
+      const tp = d.relationships?.top_pools?.data?.[0]?.id as string | undefined;
       out.push({
         mint: a.address,
         name: a.name,
@@ -259,11 +264,13 @@ export async function tokensMulti(mints: string[], revalidate = 600): Promise<To
         image: a.image_url && a.image_url !== "missing.png" ? a.image_url : null,
         priceUsd: num(a.price_usd),
         fdvUsd: num(a.fdv_usd),
+        // Per CoinGecko docs: the requested token's side only, summed across its pools (not both sides of each pair).
         totalReserveUsd: num(a.total_reserve_in_usd),
         volH24: num(a.volume_usd?.h24),
         launchpad: a.launchpad_details
           ? { graduationPct: num(a.launchpad_details.graduation_percentage), completed: !!a.launchpad_details.completed }
           : null,
+        topPool: tp && poolReserve.has(tp) ? { address: idTail(tp), reserveUsd: poolReserve.get(tp)! } : null,
       });
     }
   }

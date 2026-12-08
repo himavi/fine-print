@@ -18,14 +18,19 @@ export const POWER_LABELS: Record<string, string> = {
 /** The powers that change what a holder can do with their own tokens. */
 export const HOLDER_POWERS = ["mint", "freeze", "permanentDelegate", "transferHook", "pausable", "defaultFrozen", "transferFee", "nonTransferable"];
 
+export const hasInfo = (r: ActiveRow) => r.cgMintAuthority != null || r.gtScore != null || r.holders != null;
 export const isRwa = (r: ActiveRow) => r.categories.some((c) => /stock|equit|etf|rwa|real.world|tokenized|commodit|treasur/i.test(c));
 /** A 0% transfer fee that could be raised later is recorded with severity "low" and is not counted as a live power. */
 export const isHolderPower = (p: { id: string; severity?: string }) =>
   HOLDER_POWERS.includes(p.id) && !(p.id === "transferFee" && p.severity === "low");
 export const holderPowers = <P extends { id: string; severity?: string }>(r: { powers: P[] }): P[] => r.powers.filter(isHolderPower);
 
-/** Liquidity across all of a token's pools when known, else its sampled pool. */
-export const liq = (r: ActiveRow) => r.totalReserveUsd ?? r.reserveUsd;
+/**
+ * Liquidity of the token's most liquid pool (both sides, CoinGecko reserve_in_usd).
+ * Uses the sampled pool's value read at snapshot time, unless CoinGecko names a different, deeper pool as the token's top pool.
+ */
+export const liq = (r: ActiveRow) =>
+  r.deepestPool && r.deepestPool !== r.pool && (r.deepestReserveUsd ?? 0) > r.reserveUsd ? r.deepestReserveUsd! : r.reserveUsd;
 export const vol24 = (r: ActiveRow) => r.tokenVolH24 ?? r.volH24;
 
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -76,8 +81,10 @@ export function census(s: Snapshot): Census | null {
     .filter((p) => p.n > 0)
     .sort((a, b) => b.n - a.n);
   const anyPower = rows.filter((r) => holderPowers(r).length > 0).length;
-  const rwaRows = rows.filter(isRwa);
-  const other = rows.filter((r) => !isRwa(r));
+  // Categories exist only for tokens that got a CoinGecko token-info call, so compare within those.
+  const infoRows = rows.filter(hasInfo);
+  const rwaRows = infoRows.filter(isRwa);
+  const other = infoRows.filter((r) => !isRwa(r));
   const mintOrFreeze = other.filter((r) => r.powers.some((p) => p.id === "mint" || p.id === "freeze")).length;
   const withHolders = rows.filter((r) => r.holders?.top10 != null);
   const top10s = withHolders.map((r) => r.holders!.top10!);
@@ -158,14 +165,14 @@ export function census(s: Snapshot): Census | null {
   // Lead with whichever finding is larger this snapshot.
   const headline =
     thinVolume.length >= n * 0.1
-      ? `${thinVolume.length} of ${n} busy long-tail Solana tokens reported ${usd(thinVolumeUsd)} of 24h volume on almost no liquidity.`
+      ? `${thinVolume.length} of ${n} busy long-tail Solana tokens traded over 50 times their pool liquidity in a day: ${usd(thinVolumeUsd)} of reported volume.`
       : powersLine;
 
   const notes: string[] = [];
   if (headline !== powersLine) notes.push(powersLine);
   if (rwaRows.length)
     notes.push(
-      `Tokenized stocks and other real-world assets (by CoinGecko category) carry these powers by design: ${rwaRows.filter((r) => holderPowers(r).length).length} of ${rwaRows.length} do, because issuers must be able to freeze, claw back or pause. Among the other ${other.length} tokens, ${share(other.filter((r) => holderPowers(r).length).length, other.length)} keep a power, and ${mintOrFreeze} can still mint or freeze.`,
+      `Tokenized stocks and other real-world assets (by CoinGecko category) carry these powers by design: ${rwaRows.filter((r) => holderPowers(r).length).length} of ${rwaRows.length} do, because issuers must be able to freeze, claw back or pause. Among the other ${other.length} tokens with CoinGecko category data, ${share(other.filter((r) => holderPowers(r).length).length, other.length)} keep a power, and ${mintOrFreeze} can still mint or freeze.`,
     );
   if (medTop10 !== null)
     notes.push(
@@ -173,11 +180,11 @@ export function census(s: Snapshot): Census | null {
     );
   if (medSlip !== null)
     notes.push(
-      `Depth is thin. Even if all of a token's liquidity sat in one pool, a $1,000 sell in the median token would lose at least ${medSlip.toFixed(1)}% to price impact, and ${slips.filter((x) => x > 10).length} tokens would lose more than 10% (constant-product estimate, fees excluded; split liquidity makes it worse).`,
+      `Depth is thin. In the median token's most liquid pool, a $1,000 sell would lose about ${medSlip.toFixed(1)}% to price impact, and ${slips.filter((x) => x > 10).length} tokens would lose more than 10% (constant-product estimate on CoinGecko's pool reserve, fees excluded).`,
     );
   if (thinVolume.length)
     notes.push(
-      `${thinVolume.length} tokens traded at least 50 times their total liquidity in 24 hours, ${usd(thinVolumeUsd)} in all, for example ${thinVolume
+      `${thinVolume.length} tokens traded at least 50 times the liquidity of their most liquid pool in 24 hours, ${usd(thinVolumeUsd)} in all, for example ${thinVolume
         .slice(0, 3)
         .map((r) => `${r.symbol || "unnamed"} (${usd(vol24(r))} volume on ${usd(liq(r))} of liquidity)`)
         .join(", ")}.${
