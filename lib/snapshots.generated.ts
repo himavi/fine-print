@@ -7,4 +7,5 @@ import s3 from "../data/snapshots/2026-12-09T21-37-41Z.json";
 import s4 from "../data/snapshots/2026-12-10T23-22-16Z.json";
 import s5 from "../data/snapshots/2026-12-12T00-06-13Z.json";
 import s6 from "../data/snapshots/2026-12-12T22-47-28Z.json";
-export const SNAPSHOTS = [s0, s1, s2, s3, s4, s5, s6] as unknown as Snapshot[];
+import s7 from "../data/snapshots/2026-12-13T22-13-38Z.json";
+export const SNAPSHOTS = [s0, s1, s2, s3, s4, s5, s6, s7] as unknown as Snapshot[];
