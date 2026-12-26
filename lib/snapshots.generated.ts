@@ -20,4 +20,5 @@ import s16 from "../data/snapshots/2026-12-22T14-36-51Z.json";
 import s17 from "../data/snapshots/2026-12-23T14-24-33Z.json";
 import s18 from "../data/snapshots/2026-12-24T14-28-58Z.json";
 import s19 from "../data/snapshots/2026-12-25T14-22-18Z.json";
-export const SNAPSHOTS = [s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19] as unknown as Snapshot[];
+import s20 from "../data/snapshots/2026-12-26T13-39-00Z.json";
+export const SNAPSHOTS = [s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20] as unknown as Snapshot[];
